@@ -60,7 +60,8 @@
   --dur-micro: 120ms;
   --dur-short: 220ms;
   --dur-long: 420ms;
-  --container: 1600px;
+  /* full window width at the user's request; side columns stay fixed, the calendar grows */
+  --container: 100%;
   --gutter: 64px;
   --gap-columns: 32px;
   --section-gap-s: 120px;
