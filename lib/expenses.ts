@@ -1,11 +1,25 @@
-// Recurring expenses and subscriptions, and the days they charge. Pure; shared
-// by the server and the planner.
+// Recurring expenses and subscriptions, and the days money actually leaves the
+// account. Pure; shared by the server and the planner.
+//
+// When a due date is not a bank business day (see holidays.ts):
+// - card: no shift. Merchants (Spotify, Netflix, Apple) charge on the billing date,
+//   weekends included; only the booking on the account follows a few business days later.
+// - direct debit (SEPA Core): settlement moves to the next TARGET day and the debit to
+//   the next business day of the payer's bank (EPC SDD Core Rulebook § 4.3.2).
+// - standing order or transfer: received on the next business day (ZaDiG 2018 § 72).
+// Nothing ever moves earlier.
 import { addDays, daysBetween, lastDayOfMonth } from "./dates";
+import { nextBankDay } from "./holidays";
 
 export type ExpenseKind = "expense" | "subscription";
 export type Cadence = "weekly" | "monthly" | "yearly";
+export type PaymentMethod = "card" | "debit" | "order";
 
 export const CADENCES: Cadence[] = ["monthly", "yearly", "weekly"];
+export const PAYMENT_METHODS: PaymentMethod[] = ["card", "debit", "order"];
+
+/** The longest forward shift: Good Friday to the Tuesday after Easter. */
+const MAX_SHIFT_DAYS = 7;
 
 export interface Expense {
   id: number;
@@ -14,6 +28,7 @@ export interface Expense {
   amount: number;
   currency: string;
   cadence: Cadence;
+  method: PaymentMethod;
   /** The first charge; later charges repeat from it. */
   startDate: string;
   /** No charges after this day; null runs forever. */
@@ -23,7 +38,15 @@ export interface Expense {
 
 export interface Charge {
   expense: Expense;
+  /** The day the money leaves the account. */
   day: string;
+  /** The billing or due date it was scheduled for; differs from `day` when moved. */
+  due: string;
+}
+
+/** The day money leaves for a charge due on `due`. */
+export function paymentDay(method: PaymentMethod, due: string): string {
+  return method === "card" ? due : nextBankDay(due);
 }
 
 /** The expense spread over an average month. */
@@ -39,30 +62,42 @@ function dayInMonth(month: string, startDate: string): string {
   return startDate.slice(8) > last.slice(8) ? last : `${month}-${startDate.slice(8)}`;
 }
 
-/** Every charge of the unpaused expenses from `from` to `to`, both included, in date order. */
+/** Every due date of `expense` from `from` to `to`, both included. */
+function dueDates(expense: Expense, from: string, to: string): string[] {
+  const start = expense.startDate > from ? expense.startDate : from;
+  const end = expense.endDate && expense.endDate < to ? expense.endDate : to;
+  if (start > end) return [];
+  const dates: string[] = [];
+
+  if (expense.cadence === "weekly") {
+    const skip = Math.ceil(daysBetween(expense.startDate, start) / 7);
+    for (let day = addDays(expense.startDate, skip * 7); day <= end; day = addDays(day, 7)) dates.push(day);
+    return dates;
+  }
+
+  const step = expense.cadence === "yearly" ? 12 : 1;
+  const first = monthIndex(expense.startDate);
+  // Start at the last period before the range instead of walking every period since the first charge.
+  const skipped = Math.max(0, Math.floor((monthIndex(start) - first) / step) - 1);
+  for (let i = first + skipped * step; i <= monthIndex(end); i += step) {
+    const day = dayInMonth(monthFromIndex(i), expense.startDate);
+    if (day >= start && day <= end) dates.push(day);
+  }
+  return dates;
+}
+
+/**
+ * Every charge of the unpaused expenses whose money leaves from `from` to `to`,
+ * both included, in date order. A charge due shortly before `from` that moves
+ * into the range is included; one due inside that moves past `to` is not.
+ */
 export function chargesBetween(expenses: Expense[], from: string, to: string): Charge[] {
   const charges: Charge[] = [];
   for (const expense of expenses) {
     if (expense.paused) continue;
-    const start = expense.startDate > from ? expense.startDate : from;
-    const end = expense.endDate && expense.endDate < to ? expense.endDate : to;
-    if (start > end) continue;
-
-    if (expense.cadence === "weekly") {
-      const skip = Math.ceil(daysBetween(expense.startDate, start) / 7);
-      for (let day = addDays(expense.startDate, skip * 7); day <= end; day = addDays(day, 7)) {
-        charges.push({ expense, day });
-      }
-      continue;
-    }
-
-    const step = expense.cadence === "yearly" ? 12 : 1;
-    const first = monthIndex(expense.startDate);
-    // Start at the last period before the range instead of walking every period since the first charge.
-    const skipped = Math.max(0, Math.floor((monthIndex(start) - first) / step) - 1);
-    for (let i = first + skipped * step; i <= monthIndex(end); i += step) {
-      const day = dayInMonth(monthFromIndex(i), expense.startDate);
-      if (day >= start && day <= end) charges.push({ expense, day });
+    for (const due of dueDates(expense, addDays(from, -MAX_SHIFT_DAYS), to)) {
+      const day = paymentDay(expense.method, due);
+      if (day >= from && day <= to) charges.push({ expense, day, due });
     }
   }
   return charges.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));

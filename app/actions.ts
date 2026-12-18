@@ -7,7 +7,7 @@ import { query } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
 import { AUTH_COOKIE, authMode, authToken } from "@/lib/auth-token";
 import { isISODate } from "@/lib/dates";
-import { CADENCES } from "@/lib/expenses";
+import { CADENCES, PAYMENT_METHODS } from "@/lib/expenses";
 import { GOAL_COLORS } from "@/lib/plan";
 
 export interface FormState {
@@ -111,6 +111,7 @@ export async function saveExpense(_prev: FormState, form: FormData): Promise<For
   const amount = positive(form, "amount");
   const currency = String(form.get("currency") ?? "").trim() || "$";
   const cadence = CADENCES.find((c) => c === form.get("cadence")) ?? "monthly";
+  const method = PAYMENT_METHODS.find((m) => m === form.get("method")) ?? "card";
   const startDate = form.get("startDate");
   const endDate = form.get("endDate") || null;
 
@@ -122,17 +123,17 @@ export async function saveExpense(_prev: FormState, form: FormData): Promise<For
     return { error: "The end date has to come after the next charge." };
   }
 
-  const values = [kind, name, amount, currency, cadence, startDate, endDate];
+  const values = [kind, name, amount, currency, cadence, startDate, endDate, method];
   if (id === null) {
     await query(
-      `insert into expenses (kind, name, amount, currency, cadence, start_date, end_date)
-       values ($1, $2, $3, $4, $5, $6, $7)`,
+      `insert into expenses (kind, name, amount, currency, cadence, start_date, end_date, method)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)`,
       values,
     );
   } else {
     await query(
       `update expenses set kind = $1, name = $2, amount = $3, currency = $4, cadence = $5,
-       start_date = $6, end_date = $7 where id = $8`,
+       start_date = $6, end_date = $7, method = $8 where id = $9`,
       [...values, id],
     );
   }

@@ -43,6 +43,7 @@ const SCHEMA = [
     paused boolean not null default false,
     created_at timestamptz not null default now()
   )`,
+  "alter table expenses add column if not exists method text not null default 'card'",
 ];
 
 // Two cold starts creating the schema at once can collide on the catalog;

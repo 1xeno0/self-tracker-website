@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { query } from "./db";
 import { requireAuth } from "./auth";
-import type { Cadence, Expense, ExpenseKind } from "./expenses";
+import type { Cadence, Expense, ExpenseKind, PaymentMethod } from "./expenses";
 import type { Entry, Goal, GoalColor, GoalKind } from "./plan";
 
 interface GoalRow {
@@ -67,6 +67,7 @@ interface ExpenseRow {
   amount: number;
   currency: string;
   cadence: Cadence;
+  method: PaymentMethod;
   start_date: string;
   end_date: string | null;
   paused: boolean;
@@ -75,7 +76,7 @@ interface ExpenseRow {
 export async function getExpenses(): Promise<Expense[]> {
   await beforeRead();
   const rows = await query<ExpenseRow>(
-    "select id, kind, name, amount, currency, cadence, start_date, end_date, paused from expenses order by paused, name, id",
+    "select id, kind, name, amount, currency, cadence, method, start_date, end_date, paused from expenses order by paused, name, id",
   );
   return rows.map((r) => ({
     id: r.id,
@@ -84,6 +85,7 @@ export async function getExpenses(): Promise<Expense[]> {
     amount: r.amount,
     currency: r.currency,
     cadence: r.cadence,
+    method: r.method,
     startDate: r.start_date,
     endDate: r.end_date,
     paused: r.paused,

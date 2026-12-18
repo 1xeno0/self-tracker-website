@@ -2,9 +2,19 @@
 
 import { useActionState, useState } from "react";
 import { saveExpense, type FormState } from "@/app/actions";
-import { formatDay, isISODate } from "@/lib/dates";
-import { CADENCES, monthlyAmount, nextCharge, type Cadence, type Expense, type ExpenseKind } from "@/lib/expenses";
+import { addDays, formatDay, isISODate } from "@/lib/dates";
+import {
+  CADENCES,
+  PAYMENT_METHODS,
+  chargesBetween,
+  monthlyAmount,
+  type Cadence,
+  type Expense,
+  type ExpenseKind,
+  type PaymentMethod,
+} from "@/lib/expenses";
 import { formatMoney } from "@/lib/format";
+import { closedReason } from "@/lib/holidays";
 
 interface Props {
   expense?: Expense;
@@ -17,6 +27,20 @@ interface Props {
 
 const CADENCE_LABEL: Record<Cadence, string> = { monthly: "every month", yearly: "every year", weekly: "every week" };
 
+export const METHOD_LABEL: Record<PaymentMethod, string> = {
+  card: "card",
+  debit: "direct debit",
+  order: "standing order or transfer",
+};
+
+const METHOD_RULE: Record<PaymentMethod, string> = {
+  card: "Charged on the billing date, weekends and holidays included; your bank books it a few business days later.",
+  debit:
+    "Lastschrift: when the due date is a weekend, a holiday, 24 December or Good Friday, the money leaves on the next bank business day.",
+  order:
+    "Dauerauftrag or Überweisung: a date on a weekend or bank holiday runs on the next bank business day. Never earlier.",
+};
+
 export function ExpenseForm({ expense, startDate: initialStart, today, onDone, onCancel }: Props) {
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, form) => {
     const result = await saveExpense(prev, form);
@@ -27,6 +51,9 @@ export function ExpenseForm({ expense, startDate: initialStart, today, onDone, o
   const [amount, setAmount] = useState(expense?.amount.toString() ?? "");
   const [currency, setCurrency] = useState(expense?.currency ?? "$");
   const [cadence, setCadence] = useState<Cadence>(expense?.cadence ?? "monthly");
+  // Subscriptions are usually paid by card, bills by direct debit, until you pick.
+  const [chosenMethod, setChosenMethod] = useState<PaymentMethod | null>(expense?.method ?? null);
+  const method = chosenMethod ?? (kind === "subscription" ? "card" : "debit");
   const [startDate, setStartDate] = useState(expense?.startDate ?? initialStart ?? today);
 
   const value = Number(amount.replace(",", "."));
@@ -34,13 +61,27 @@ export function ExpenseForm({ expense, startDate: initialStart, today, onDone, o
   if (value > 0 && isISODate(startDate)) {
     const money = { currency: currency || "$" };
     const monthly = monthlyAmount({ amount: value, cadence });
-    const next = nextCharge(
-      { id: 0, kind, name: "", amount: value, currency, cadence, startDate, endDate: null, paused: false },
-      today,
-    );
-    preview =
-      `${formatMoney(money, monthly)} a month, ${formatMoney(money, monthly * 12)} a year.` +
-      (next ? ` Next charge ${formatDay(next, { month: "short", day: "numeric" })}.` : "");
+    const draft: Expense = {
+      id: 0,
+      kind,
+      name: "",
+      amount: value,
+      currency,
+      cadence,
+      method,
+      startDate,
+      endDate: null,
+      paused: false,
+    };
+    const next = chargesBetween([draft], today, addDays(today, 731))[0];
+    const short = (day: string) => formatDay(day, { weekday: "short", month: "short", day: "numeric" });
+    preview = `${formatMoney(money, monthly)} a month, ${formatMoney(money, monthly * 12)} a year.`;
+    if (next) {
+      preview +=
+        next.day === next.due
+          ? ` Next charge ${short(next.day)}.`
+          : ` Next charge ${short(next.day)}: due ${short(next.due)}, moved for ${closedReason(next.due)}.`;
+    }
   }
 
   return (
@@ -101,9 +142,28 @@ export function ExpenseForm({ expense, startDate: initialStart, today, onDone, o
         </div>
       </fieldset>
 
+      <fieldset className="field">
+        <legend>paid by</legend>
+        <div className="segmented">
+          {PAYMENT_METHODS.map((m) => (
+            <label key={m}>
+              <input
+                type="radio"
+                name="method"
+                value={m}
+                checked={method === m}
+                onChange={() => setChosenMethod(m)}
+              />
+              <span>{METHOD_LABEL[m]}</span>
+            </label>
+          ))}
+        </div>
+        <p className="field__note">{METHOD_RULE[method]}</p>
+      </fieldset>
+
       <div className="field-row">
         <label className="field">
-          <span>{expense ? "first charge" : "next charge"}</span>
+          <span>{expense ? "first due date" : "next due date"}</span>
           <input
             type="date"
             name="startDate"

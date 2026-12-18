@@ -3,6 +3,7 @@
 import { formatDay, formatMonth } from "@/lib/dates";
 import { monthlyAmount, nextCharge, totalsByCurrency, type Cadence, type Expense } from "@/lib/expenses";
 import { formatMoney } from "@/lib/format";
+import { METHOD_LABEL } from "./expense-form";
 import { Icon } from "./icons";
 import { eventAnchor, type Anchor } from "./overlays";
 
@@ -95,7 +96,7 @@ export function ExpensesPanel({ expenses, today, dueThisMonth, earnedThisMonth, 
                       : next
                         ? `next ${formatDay(next, { month: "short", day: "numeric" })}`
                         : "ended"}
-                    {expense.kind === "subscription" ? ", subscription" : ""}
+                    , {METHOD_LABEL[expense.method]}
                   </span>
                 </div>
                 <span className="expense-list__amount">

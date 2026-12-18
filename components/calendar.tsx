@@ -3,6 +3,7 @@
 import { WEEKDAYS, formatDay } from "@/lib/dates";
 import type { Charge } from "@/lib/expenses";
 import { dayNote, formatMoney, formatUnits } from "@/lib/format";
+import { closedReason, holidayOn } from "@/lib/holidays";
 import { dayState, type DayState, type GoalKind, type TrackedGoal } from "@/lib/plan";
 import { EntryCell, type EntryValue } from "./entry-cell";
 import { eventAnchor, type Anchor } from "./overlays";
@@ -11,6 +12,22 @@ const MAX_CHIPS = 4;
 
 export function dayLabel(day: string): string {
   return formatDay(day, { weekday: "long", month: "short", day: "numeric" });
+}
+
+/** "due Sat, Jan 2, moved for weekend" for a charge that does not leave on its due date. */
+export function movedNote({ due, day }: Charge): string | null {
+  if (due === day) return null;
+  return `due ${formatDay(due, { weekday: "short", month: "short", day: "numeric" })}, moved for ${closedReason(due)}`;
+}
+
+function ChargeChip({ charge }: { charge: Charge }) {
+  const moved = movedNote(charge);
+  return (
+    <li className="chip chip--charge" data-moved={moved ? "" : undefined} title={moved ?? undefined}>
+      <span className="chip__value">{formatMoney(charge.expense, charge.expense.amount)}</span>
+      <span className="chip__name">{charge.expense.name}</span>
+    </li>
+  );
 }
 
 function chipText(kind: GoalKind, state: DayState): string | null {
@@ -62,6 +79,7 @@ export function MonthGrid({
         });
         const logged = chips.filter((c) => c.state.kind === "logged").length;
         const dayCharges = charges.get(day) ?? [];
+        const holiday = holidayOn(day);
         const room = Math.max(0, MAX_CHIPS - chips.length);
         const hidden = Math.max(0, chips.length - MAX_CHIPS) + Math.max(0, dayCharges.length - room);
         return (
@@ -75,7 +93,8 @@ export function MonthGrid({
             data-past={day < today || undefined}
             aria-current={day === today ? "date" : undefined}
             aria-expanded={day === selectedDay}
-            aria-label={`${dayLabel(day)}${logged ? `, ${logged} logged` : ""}${dayCharges.length ? `, ${dayCharges.length} charged` : ""}`}
+            data-closed={closedReason(day) && holiday ? "" : undefined}
+            aria-label={`${dayLabel(day)}${holiday ? `, ${holiday.name}` : ""}${logged ? `, ${logged} logged` : ""}${dayCharges.length ? `, ${dayCharges.length} charged` : ""}`}
             onClick={(e) => onOpenDay(day, e.currentTarget.getBoundingClientRect())}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
@@ -88,7 +107,14 @@ export function MonthGrid({
               onDayMenu(day, eventAnchor(e));
             }}
           >
-            <span className="day__date">{formatDay(day, { day: "numeric" })}</span>
+            <span className="day__top">
+              <span className="day__date">{formatDay(day, { day: "numeric" })}</span>
+              {holiday && (
+                <span className="day__holiday" data-kind={holiday.kind} title={`${holiday.nameDe}: ${holiday.name}`}>
+                  {holiday.nameDe}
+                </span>
+              )}
+            </span>
             <ul className="day__chips">
               {chips.slice(0, MAX_CHIPS).map(({ goal, state, text }) => (
                 <li key={goal.id} className="chip" data-color={goal.color} data-state={state.kind}>
@@ -96,11 +122,8 @@ export function MonthGrid({
                   <span className="chip__name">{goal.name}</span>
                 </li>
               ))}
-              {dayCharges.slice(0, room).map(({ expense }) => (
-                <li key={`e${expense.id}`} className="chip chip--charge">
-                  <span className="chip__value">{formatMoney(expense, expense.amount)}</span>
-                  <span className="chip__name">{expense.name}</span>
-                </li>
+              {dayCharges.slice(0, room).map((charge) => (
+                <ChargeChip key={`e${charge.expense.id}:${charge.due}`} charge={charge} />
               ))}
               {hidden > 0 && <li className="day__more">{hidden} more</li>}
             </ul>
@@ -137,6 +160,11 @@ export function WeekGrid({
             <span className="week__weekday">{formatDay(day, { weekday: "short" }).toLowerCase()}</span>
             <span className="week__date">{formatDay(day, { day: "numeric" })}</span>
           </header>
+          {holidayOn(day) && (
+            <span className="day__holiday" data-kind={holidayOn(day)?.kind}>
+              {holidayOn(day)?.nameDe}
+            </span>
+          )}
           {tracked.map(({ goal, days: entries, plan }) => {
             const state = dayState(goal, plan, entries.get(day), day, today);
             if (state.kind === "outside") return null;
@@ -158,11 +186,8 @@ export function WeekGrid({
           )}
           {(charges.get(day) ?? []).length > 0 && (
             <ul className="week__charges" aria-label="Charges">
-              {(charges.get(day) ?? []).map(({ expense }) => (
-                <li key={expense.id} className="chip chip--charge">
-                  <span className="chip__value">{formatMoney(expense, expense.amount)}</span>
-                  <span className="chip__name">{expense.name}</span>
-                </li>
+              {(charges.get(day) ?? []).map((charge) => (
+                <ChargeChip key={`${charge.expense.id}:${charge.due}`} charge={charge} />
               ))}
             </ul>
           )}

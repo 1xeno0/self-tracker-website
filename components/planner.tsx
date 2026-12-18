@@ -14,7 +14,8 @@ import {
 import { chargesBetween, totalsByCurrency, type Charge, type Expense } from "@/lib/expenses";
 import { dayNote, formatMoney, formatUnits } from "@/lib/format";
 import { GOAL_COLORS, dayState, trackGoals, type Entry, type Goal } from "@/lib/plan";
-import { MonthGrid, WeekGrid, dayLabel } from "./calendar";
+import { MonthGrid, WeekGrid, dayLabel, movedNote } from "./calendar";
+import { holidayOn } from "@/lib/holidays";
 import { EntryCell, type EntryValue } from "./entry-cell";
 import { ExpenseForm } from "./expense-form";
 import { ExpensesPanel } from "./expenses-panel";
@@ -440,6 +441,11 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
             <h2>
               {dayPopover.day === today ? "today, " : ""}
               {dayLabel(dayPopover.day).toLowerCase()}
+              {holidayOn(dayPopover.day) && (
+                <span className="popover__holiday">
+                  {holidayOn(dayPopover.day)?.nameDe}: {holidayOn(dayPopover.day)?.name}
+                </span>
+              )}
             </h2>
             <button type="button" className="icon-btn" aria-label="Close" onClick={() => setDayPopover(null)}>
               <Icon name="close" />
@@ -470,12 +476,19 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
           )}
           {(charges.get(dayPopover.day) ?? []).length > 0 && (
             <ul className="popover__charges" aria-label="Charges">
-              {(charges.get(dayPopover.day) ?? []).map(({ expense }) => (
-                <li key={expense.id}>
-                  <span>{expense.name}</span>
-                  <span className="num">{formatMoney(expense, expense.amount)}</span>
-                </li>
-              ))}
+              {(charges.get(dayPopover.day) ?? []).map((charge) => {
+                const detail =
+                  movedNote(charge) ?? (charge.expense.method === "card" ? "card, books a few business days later" : null);
+                return (
+                  <li key={`${charge.expense.id}:${charge.due}`}>
+                    <span>
+                      {charge.expense.name}
+                      {detail && <span className="popover__detail">{detail}</span>}
+                    </span>
+                    <span className="num">{formatMoney(charge.expense, charge.expense.amount)}</span>
+                  </li>
+                );
+              })}
             </ul>
           )}
           <footer className="popover__foot">
