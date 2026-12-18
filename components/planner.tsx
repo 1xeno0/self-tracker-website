@@ -561,18 +561,20 @@ export function Planner({
               <button type="button" className="icon-btn icon-btn--ring" aria-label={`Previous ${view}`} onClick={() => step(-1)}>
                 <Icon name="left" />
               </button>
-              {!showsToday && (
-                <button
-                  type="button"
-                  className="btn btn--quiet"
-                  title="Jump back to today (T)"
-                  onClick={() => setAnchorDay(today)}
-                >
-                  back to today
-                </button>
-              )}
               <button type="button" className="icon-btn icon-btn--ring" aria-label={`Next ${view}`} onClick={() => step(1)}>
                 <Icon name="right" />
+              </button>
+              {/* Always laid out (invisible on today's period) so it never shifts the arrows. */}
+              <button
+                type="button"
+                className="btn btn--quiet pager__today"
+                data-idle={showsToday || undefined}
+                aria-hidden={showsToday || undefined}
+                tabIndex={showsToday ? -1 : undefined}
+                title="Jump back to today (T)"
+                onClick={() => setAnchorDay(today)}
+              >
+                back to today
               </button>
             </div>
             <div className="toggle" role="group" aria-label="View">

@@ -655,6 +655,9 @@ h3 {
   align-items: center;
   gap: var(--space-xs);
 }
+.pager__today[data-idle] {
+  visibility: hidden;
+}
 .pager {
   display: flex;
   align-items: center;
