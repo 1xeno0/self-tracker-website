@@ -19,10 +19,12 @@ interface Props {
   /** Money logged on paid goals in today's month, by currency. */
   earnedThisMonth: Map<string, number>;
   onNew: () => void;
+  /** Opens the expense's full view (its edit form). */
+  onOpen: (expense: Expense) => void;
   onMenu: (expense: Expense, anchor: Anchor) => void;
 }
 
-export function ExpensesPanel({ expenses, today, dueThisMonth, earnedThisMonth, onNew, onMenu }: Props) {
+export function ExpensesPanel({ expenses, today, dueThisMonth, earnedThisMonth, onNew, onOpen, onMenu }: Props) {
   // A one-time charge (ends on its due date) is in the calendar but not a monthly cost;
   // neither is one someone else pays.
   const active = expenses.filter((e) => !e.paused && e.endDate !== e.startDate && e.share !== "others");
@@ -82,7 +84,7 @@ export function ExpensesPanel({ expenses, today, dueThisMonth, earnedThisMonth, 
               </div>
             );
           })}
-          <ul className="expense-list">
+          <ul className="expense-list expense-list--open">
             {rows.map(({ expense, next }) => (
               <li
                 key={expense.id}
@@ -92,24 +94,31 @@ export function ExpensesPanel({ expenses, today, dueThisMonth, earnedThisMonth, 
                   onMenu(expense, eventAnchor(e));
                 }}
               >
-                <div className="expense-list__main">
-                  <span className="expense-list__name">{expense.name}</span>
-                  <span className="expense-list__meta">
-                    {expense.paused
-                      ? "paused"
-                      : next
-                        ? `next ${formatDay(next, { month: "short", day: "numeric" })}`
-                        : "ended"}
-                    , {METHOD_LABEL[expense.method]}
-                    {SHARE_META[expense.share]}
+                <button
+                  type="button"
+                  className="expense-list__open"
+                  title="Open"
+                  onClick={() => onOpen(expense)}
+                >
+                  <span className="expense-list__main">
+                    <span className="expense-list__name">{expense.name}</span>
+                    <span className="expense-list__meta">
+                      {expense.paused
+                        ? "paused"
+                        : next
+                          ? `next ${formatDay(next, { month: "short", day: "numeric" })}`
+                          : "ended"}
+                      , {METHOD_LABEL[expense.method]}
+                      {SHARE_META[expense.share]}
+                    </span>
                   </span>
-                </div>
-                <span className="expense-list__amount">
-                  {formatMoney(expense, expense.share === "half" ? myAmount(expense) : expense.amount)}
-                  <span className="expense-list__per">
-                    {expense.share === "half" ? `half, ${PER[expense.cadence]}` : PER[expense.cadence]}
+                  <span className="expense-list__amount">
+                    {formatMoney(expense, expense.share === "half" ? myAmount(expense) : expense.amount)}
+                    <span className="expense-list__per">
+                      {expense.share === "half" ? `half, ${PER[expense.cadence]}` : PER[expense.cadence]}
+                    </span>
                   </span>
-                </span>
+                </button>
                 <button
                   type="button"
                   className="icon-btn"

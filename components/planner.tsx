@@ -636,6 +636,7 @@ export function Planner({
           dueThisMonth={thisMonth.due}
           earnedThisMonth={thisMonth.earned}
           onNew={() => setSheet({ type: "expense" })}
+          onOpen={(expense) => setSheet({ type: "expense", expense })}
           onMenu={expenseMenu}
         />
       </aside>
@@ -817,6 +818,15 @@ export function Planner({
                 today={today}
                 onDone={() => setSheet(null)}
                 onCancel={() => setSheet(null)}
+                onDelete={(() => {
+                  const expense = sheet.expense;
+                  if (!expense) return undefined;
+                  // The sheet closes first so the confirmation is the only dialog open.
+                  return () => {
+                    setSheet(null);
+                    setConfirmDelete({ type: "expense", expense });
+                  };
+                })()}
               />
             ) : (
               <CourseForm

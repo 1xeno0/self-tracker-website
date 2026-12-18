@@ -555,6 +555,53 @@ h3 {
 .expense-list li[data-paused] {
   color: var(--color-muted);
 }
+/* expenses: the whole row opens the expense, the ⋯ button keeps its menu */
+.expense-list--open li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0;
+  padding: 0 var(--space-xs) 0 0;
+  transition: background-color var(--dur-micro) var(--ease-out);
+}
+.expense-list--open li:first-child {
+  border-radius: 14px 14px 0 0;
+}
+.expense-list--open li:last-child {
+  border-radius: 0 0 14px 14px;
+}
+.expense-list--open li:only-child {
+  border-radius: 14px;
+}
+.expense-list--open li:hover {
+  background: var(--color-paper-2);
+}
+.expense-list__open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.expense-list__open:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+.expense-list--open li:hover .expense-list__name {
+  color: var(--color-accent-deep);
+}
+.form-actions__delete {
+  margin-left: auto;
+  color: var(--color-error);
+}
+.form-actions__delete:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1.5px var(--color-error);
+}
 .expense-list__main {
   display: grid;
   min-width: 0;
