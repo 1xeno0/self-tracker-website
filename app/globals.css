@@ -643,8 +643,15 @@ h3 {
   border-color: color-mix(in oklab, var(--color-success) 45%, var(--color-paper));
   color: var(--color-success);
 }
+/* pause and delete sit together at the right end; whichever comes first takes the gap */
+.form-actions__end,
 .form-actions__delete {
   margin-left: auto;
+}
+.form-actions__end + .form-actions__delete {
+  margin-left: 0;
+}
+.form-actions__delete {
   color: var(--color-error);
 }
 .form-actions__delete:hover:not(:disabled) {

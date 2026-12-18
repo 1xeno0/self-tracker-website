@@ -437,17 +437,17 @@ export function Planner({
     setMenu({ anchor, items, label: goal.name });
   }
 
+  function togglePause(expense: Expense) {
+    startTransition(async () => {
+      await setExpensePaused(expense.id, !expense.paused);
+      setToast({ message: expense.paused ? `Resumed ${expense.name}.` : `Paused ${expense.name}.` });
+    });
+  }
+
   function expenseMenu(expense: Expense, anchor: Anchor) {
     const items: MenuItem[] = [
       { label: "edit", onSelect: () => setSheet({ type: "expense", expense }) },
-      {
-        label: expense.paused ? "resume" : "pause",
-        onSelect: () =>
-          startTransition(async () => {
-            await setExpensePaused(expense.id, !expense.paused);
-            setToast({ message: expense.paused ? `Resumed ${expense.name}.` : `Paused ${expense.name}.` });
-          }),
-      },
+      { label: expense.paused ? "resume" : "pause", onSelect: () => togglePause(expense) },
       "separator",
       { label: "delete", danger: true, onSelect: () => setConfirmDelete({ type: "expense", expense }) },
     ];
@@ -879,6 +879,14 @@ export function Planner({
                   return () => {
                     setSheet(null);
                     setConfirmDelete({ type: "expense", expense });
+                  };
+                })()}
+                onTogglePause={(() => {
+                  const expense = sheet.expense;
+                  if (!expense) return undefined;
+                  return () => {
+                    setSheet(null);
+                    togglePause(expense);
                   };
                 })()}
               />

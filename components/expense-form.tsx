@@ -27,6 +27,8 @@ interface Props {
   onCancel: () => void;
   /** Shown when editing: asks to delete this expense. */
   onDelete?: () => void;
+  /** Shown when editing: pauses or resumes it (reachable on touch, where there is no right-click). */
+  onTogglePause?: () => void;
 }
 
 const CADENCE_LABEL: Record<Cadence, string> = { monthly: "every month", yearly: "every year", weekly: "every week" };
@@ -58,7 +60,15 @@ const METHOD_RULE: Record<PaymentMethod, string> = {
     "Dauerauftrag or Überweisung: a date on a weekend or bank holiday runs on the next bank business day. Never earlier.",
 };
 
-export function ExpenseForm({ expense, startDate: initialStart, today, onDone, onCancel, onDelete }: Props) {
+export function ExpenseForm({
+  expense,
+  startDate: initialStart,
+  today,
+  onDone,
+  onCancel,
+  onDelete,
+  onTogglePause,
+}: Props) {
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, form) => {
     const result = await saveExpense(prev, form);
     if (result.ok) onDone();
@@ -231,6 +241,11 @@ export function ExpenseForm({ expense, startDate: initialStart, today, onDone, o
         <button type="button" className="btn btn--quiet" onClick={onCancel}>
           cancel
         </button>
+        {expense && onTogglePause && (
+          <button type="button" className="btn btn--quiet form-actions__end" onClick={onTogglePause}>
+            {expense.paused ? "resume" : "pause"}
+          </button>
+        )}
         {expense && onDelete && (
           <button type="button" className="btn btn--quiet form-actions__delete" onClick={onDelete}>
             delete
