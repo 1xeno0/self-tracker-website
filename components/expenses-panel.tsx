@@ -1,6 +1,6 @@
 "use client";
 
-import { formatDay, formatMonth } from "@/lib/dates";
+import { daysBetween, formatDay, formatMonth } from "@/lib/dates";
 import {
   expenseStatus,
   monthlyAmount,
@@ -36,20 +36,58 @@ interface Props {
 }
 
 const short = (day: string) => formatDay(day, { month: "short", day: "numeric" });
+const withWeekday = (day: string) => formatDay(day, { weekday: "short", month: "short", day: "numeric" });
 
-/** "overdue since Dec 18", "due today", "next Jan 5", "paused" or "ended". */
-function statusText(expense: Expense, status: ExpenseStatus, today: string): string {
-  if (expense.paused) return "paused";
-  const { focus, focusPaid, nextUnpaid } = status;
-  if (focus && !focusPaid && focus.day < today) return `overdue since ${short(focus.day)}`;
-  if (focus && !focusPaid && focus.day === today) return "due today";
-  return nextUnpaid ? `next ${short(nextUnpaid.day)}` : "ended";
+type Urgency = "now" | "soon" | "week" | "later" | "none";
+
+const GROUPS = [
+  { key: "now", label: "due now" },
+  { key: "week", label: "next 7 days" },
+  { key: "month", label: "next 30 days" },
+  { key: "later", label: "later" },
+  { key: "rest", label: "paused or paid by others" },
+] as const;
+
+type GroupKey = (typeof GROUPS)[number]["key"];
+
+interface Row {
+  expense: Expense;
+  status: ExpenseStatus;
+  /** The date that needs paying next: an unpaid charge already due, else the next unpaid one. */
+  deadline: string | null;
+  /** Days from today to the deadline; negative when overdue. */
+  days: number | null;
+  group: GroupKey;
 }
 
-/** Where a row sorts: yours first, then someone else's, paused last; inside each, the next unpaid charge first. */
-function sortKey(expense: Expense, status: ExpenseStatus): string {
-  const group = expense.paused ? 2 : expense.share === "others" ? 1 : 0;
-  return `${group}${status.nextUnpaid?.day ?? "9999"}`;
+function toRow(expense: Expense, status: ExpenseStatus, today: string): Row {
+  const { focus, focusPaid, nextUnpaid } = status;
+  const deadline = focus && !focusPaid && focus.day <= today ? focus.day : (nextUnpaid?.day ?? null);
+  const days = deadline === null ? null : daysBetween(today, deadline);
+  let group: GroupKey;
+  if (expense.paused || expense.share === "others" || days === null) group = "rest";
+  else if (days <= 0) group = "now";
+  else if (days <= 7) group = "week";
+  else if (days <= 30) group = "month";
+  else group = "later";
+  return { expense, status, deadline, days, group };
+}
+
+/** "due today", "tomorrow", "in 7 days", "2 days overdue". */
+function countdown(days: number): string {
+  if (days < -1) return `${-days} days overdue`;
+  if (days === -1) return "1 day overdue";
+  if (days === 0) return "due today";
+  if (days === 1) return "tomorrow";
+  return `in ${days} days`;
+}
+
+function urgency(days: number | null): Urgency {
+  if (days === null) return "none";
+  if (days <= 0) return "now";
+  if (days <= 3) return "soon";
+  if (days <= 7) return "week";
+  return "later";
 }
 
 export function ExpensesPanel({
@@ -68,11 +106,14 @@ export function ExpensesPanel({
   const active = expenses.filter((e) => !e.paused && e.endDate !== e.startDate && e.share !== "others");
   const monthly = totalsByCurrency(active.map((e) => ({ currency: e.currency, amount: monthlyAmount(e) })));
   const rows = expenses
-    .map((expense) => {
-      const status = expenseStatus(expense, paid, today);
-      return { expense, status, key: sortKey(expense, status) };
-    })
-    .sort((a, b) => a.key.localeCompare(b.key));
+    .map((expense) => toRow(expense, expenseStatus(expense, paid, today), today))
+    .sort((a, b) => (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999"));
+  const groups = GROUPS.map((g) => {
+    const list = rows.filter((r) => r.group === g.key);
+    // What leaves your account for each next charge: your half on a split, nothing when someone else pays.
+    const totals = totalsByCurrency(list.map((r) => ({ currency: r.expense.currency, amount: myAmount(r.expense) })));
+    return { ...g, rows: list, totals };
+  }).filter((g) => g.rows.length > 0);
   const monthName = formatMonth(today.slice(0, 7)).split(" ")[0];
 
   return (
@@ -125,8 +166,20 @@ export function ExpensesPanel({
               </div>
             );
           })}
+          {groups.map((g) => (
+          <section key={g.key} className="expense-group" aria-label={g.label}>
+          <h3 className="expense-group__head">
+            <span>
+              {g.label} <span className="expense-group__count">{g.rows.length}</span>
+            </span>
+            {g.key !== "rest" && (
+              <span className="expense-group__total">
+                {g.totals.map(([currency, amount]) => formatMoney({ currency }, amount)).join(" + ")}
+              </span>
+            )}
+          </h3>
           <ul className="expense-list expense-list--open">
-            {rows.map(({ expense, status }) => {
+            {g.rows.map(({ expense, status, deadline, days }) => {
               const { focus, focusPaid } = status;
               const overdue = focus !== null && !focusPaid && focus.day <= today;
               return (
@@ -141,13 +194,27 @@ export function ExpensesPanel({
                 <button
                   type="button"
                   className="expense-list__open"
-                  title="Open"
+                  title={`${METHOD_LABEL[expense.method]}. Click to open.`}
                   onClick={() => onOpen(expense)}
                 >
                   <span className="expense-list__main">
                     <span className="expense-list__name">{expense.name}</span>
-                    <span className="expense-list__meta" data-overdue={overdue || undefined}>
-                      {statusText(expense, status, today)}, {METHOD_LABEL[expense.method]}
+                    <span className="expense-list__when" data-urgency={g.key === "rest" ? "none" : urgency(days)}>
+                      {expense.paused ? (
+                        "paused"
+                      ) : deadline === null || days === null ? (
+                        "no more charges"
+                      ) : (
+                        <>
+                          <strong>{countdown(days)}</strong>
+                          {days !== 0 && (
+                            <span className="expense-list__date" title={withWeekday(deadline)}>
+                              {" "}
+                              ({short(deadline)})
+                            </span>
+                          )}
+                        </>
+                      )}
                       {SHARE_META[expense.share]}
                     </span>
                   </span>
@@ -181,6 +248,8 @@ export function ExpensesPanel({
               );
             })}
           </ul>
+          </section>
+          ))}
         </>
       )}
     </section>
