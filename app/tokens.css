@@ -35,6 +35,14 @@
   --radius-card: 16px;
   --radius-pill: 999px;
   --shadow-card: 0 1px 2px oklch(18% 0.02 300 / 0.06);
+  --shadow-pop: 0 12px 32px oklch(18% 0.02 300 / 0.14), 0 0 0 1px oklch(18% 0.02 300 / 0.06);
+  --color-scrim: oklch(18% 0.02 300 / 0.28);
+  --color-goal-violet: oklch(54% 0.22 290);
+  --color-goal-blue: oklch(56% 0.16 252);
+  --color-goal-teal: oklch(60% 0.11 195);
+  --color-goal-green: oklch(58% 0.14 150);
+  --color-goal-amber: oklch(70% 0.15 70);
+  --color-goal-rose: oklch(60% 0.19 12);
   --tracking-display: -0.03em;
 }
 :root {

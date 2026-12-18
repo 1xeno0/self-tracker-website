@@ -1,4 +1,4 @@
-import type { Goal } from "./plan";
+import type { DayState, Goal } from "./plan";
 
 const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 const wholeMoney = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -27,6 +27,22 @@ export function formatUnitsLong(goal: Pick<Goal, "kind" | "unit">, units: number
 export function formatMoney(goal: Pick<Goal, "currency">, amount: number): string {
   const rounded = Math.round(amount * 100) / 100;
   return `${goal.currency}${(Number.isInteger(rounded) ? wholeMoney : centsMoney).format(rounded)}`;
+}
+
+/** The line under a day's input. */
+export function dayNote(goal: Goal, state: DayState): string | null {
+  switch (state.kind) {
+    case "logged":
+      return goal.kind === "money" && goal.rate ? formatMoney(goal, state.amount * goal.rate) : null;
+    case "planned":
+      return state.amount > 0 ? "plan" : "met";
+    case "missed":
+      return "missed";
+    case "rest":
+      return "rest day";
+    default:
+      return null;
+  }
 }
 
 /**

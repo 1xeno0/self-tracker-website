@@ -7,9 +7,11 @@ import { query } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
 import { AUTH_COOKIE, authMode, authToken } from "@/lib/auth-token";
 import { isISODate } from "@/lib/dates";
+import { GOAL_COLORS } from "@/lib/plan";
 
 export interface FormState {
   error?: string;
+  ok?: boolean;
 }
 
 /** `value`: a number of hours/units, "none" for a day off, null to clear the day. */
@@ -26,6 +28,24 @@ export async function saveEntry(goalId: number, day: string, value: number | "no
       `insert into entries (goal_id, day, amount, skipped) values ($1, $2, $3, $4)
        on conflict (goal_id, day) do update set amount = excluded.amount, skipped = excluded.skipped`,
       [goalId, day, value === "none" ? null : value, value === "none"],
+    );
+  }
+  refresh();
+}
+
+/** Marks a whole day "none" for the given goals, or clears it for them. */
+export async function markDay(day: string, goalIds: number[], value: "none" | null) {
+  await requireAuth();
+  if (!isISODate(day) || !goalIds.every(Number.isInteger)) throw new Error("Bad day");
+  if (goalIds.length === 0) return;
+  if (value === null) {
+    await query("delete from entries where day = $1 and goal_id = any($2::int[])", [day, goalIds]);
+  } else {
+    await query(
+      `insert into entries (goal_id, day, amount, skipped)
+       select id, $1, null, true from unnest($2::int[]) as id
+       on conflict (goal_id, day) do update set amount = null, skipped = true`,
+      [day, goalIds],
     );
   }
   refresh();
@@ -52,6 +72,7 @@ export async function saveGoal(_prev: FormState, form: FormData): Promise<FormSt
   const rate = kind === "money" ? positive(form, "rate") : null;
   const currency = String(form.get("currency") ?? "").trim() || "$";
   const unit = kind === "money" ? "h" : String(form.get("unit") ?? "").trim() || "tasks";
+  const color = GOAL_COLORS.find((c) => c === form.get("color")) ?? "violet";
 
   if (!name) return { error: "Give the goal a name." };
   if (name.length > 80 || currency.length > 3 || unit.length > 24) return { error: "That name is too long." };
@@ -63,21 +84,22 @@ export async function saveGoal(_prev: FormState, form: FormData): Promise<FormSt
   if (dueDate < startDate) return { error: "The due date comes before the start." };
   if (workDays === 0) return { error: "Pick at least one day you can work." };
 
-  const values = [kind, name, unit, rate, currency, target, startDate, dueDate, workDays];
+  const values = [kind, name, unit, rate, currency, target, startDate, dueDate, workDays, color];
   if (id === null) {
     await query(
-      `insert into goals (kind, name, unit, rate, currency, target, start_date, due_date, work_days)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      `insert into goals (kind, name, unit, rate, currency, target, start_date, due_date, work_days, color)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       values,
     );
   } else {
     await query(
       `update goals set kind = $1, name = $2, unit = $3, rate = $4, currency = $5, target = $6,
-       start_date = $7, due_date = $8, work_days = $9 where id = $10`,
+       start_date = $7, due_date = $8, work_days = $9, color = $10 where id = $11`,
       [...values, id],
     );
   }
-  redirect("/");
+  refresh();
+  return { ok: true };
 }
 
 export async function setArchived(id: number, archived: boolean) {
@@ -89,7 +111,7 @@ export async function setArchived(id: number, archived: boolean) {
 export async function deleteGoal(id: number) {
   await requireAuth();
   await query("delete from goals where id = $1", [id]);
-  redirect("/goals");
+  refresh();
 }
 
 export async function login(_prev: FormState, form: FormData): Promise<FormState> {

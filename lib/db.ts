@@ -30,6 +30,7 @@ const SCHEMA = [
     skipped boolean not null default false,
     primary key (goal_id, day)
   )`,
+  "alter table goals add column if not exists color text not null default 'violet'",
 ];
 
 // Two cold starts creating the schema at once can collide on the catalog;
@@ -55,6 +56,10 @@ async function connect(): Promise<Driver> {
     const db = new PGlite(dir);
     driver = { query: async (text, params = []) => (await db.query<Row>(text, params)).rows };
   }
+  return driver;
+}
+
+async function migrate(driver: Driver): Promise<void> {
   for (const statement of SCHEMA) {
     try {
       await driver.query(statement);
@@ -62,11 +67,15 @@ async function connect(): Promise<Driver> {
       if (!ALREADY_EXISTS[errorCode(error)]) throw error;
     }
   }
-  return driver;
 }
 
-// Kept on globalThis so dev-server reloads reuse one PGlite instance.
-const store = globalThis as { __trackerDb?: Promise<Driver> };
+// Kept on globalThis so dev-server reloads reuse one PGlite instance; the
+// schema is re-applied whenever SCHEMA itself changed under a running server.
+const store = globalThis as {
+  __trackerDb?: Promise<Driver>;
+  __trackerSchema?: { key: string; ready: Promise<void> };
+};
+const SCHEMA_KEY = SCHEMA.join(";");
 
 export async function query<T = Row>(text: string, params: unknown[] = []): Promise<T[]> {
   store.__trackerDb ??= connect().catch((error) => {
@@ -74,5 +83,13 @@ export async function query<T = Row>(text: string, params: unknown[] = []): Prom
     throw error;
   });
   const driver = await store.__trackerDb;
+  if (store.__trackerSchema?.key !== SCHEMA_KEY) {
+    const ready = migrate(driver).catch((error) => {
+      store.__trackerSchema = undefined;
+      throw error;
+    });
+    store.__trackerSchema = { key: SCHEMA_KEY, ready };
+  }
+  await store.__trackerSchema.ready;
   return (await driver.query(text, params)) as T[];
 }

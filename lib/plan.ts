@@ -3,6 +3,9 @@ import { eachDay, weekdayIndex } from "./dates";
 
 export type GoalKind = "money" | "task";
 
+export const GOAL_COLORS = ["violet", "blue", "teal", "green", "amber", "rose"] as const;
+export type GoalColor = (typeof GOAL_COLORS)[number];
+
 export interface Goal {
   id: number;
   kind: GoalKind;
@@ -18,6 +21,7 @@ export interface Goal {
   dueDate: string;
   /** Bit i set = weekday i (0 = Monday) is a working day. */
   workDays: number;
+  color: GoalColor;
   archived: boolean;
 }
 
@@ -112,7 +116,22 @@ export function dayAmount(state: DayState): number {
   return state.kind === "logged" || state.kind === "planned" ? state.amount : 0;
 }
 
-export function entriesByGoal(entries: Entry[]): Map<number, Map<string, Entry>> {
+export interface TrackedGoal {
+  goal: Goal;
+  /** This goal's entries keyed by day. */
+  days: Map<string, Entry>;
+  plan: GoalPlan;
+}
+
+export function trackGoals(goals: Goal[], entries: Entry[], today: string): TrackedGoal[] {
+  const byGoal = entriesByGoal(entries);
+  return goals.map((goal) => {
+    const days = byGoal.get(goal.id) ?? new Map<string, Entry>();
+    return { goal, days, plan: planGoal(goal, days, today) };
+  });
+}
+
+function entriesByGoal(entries: Entry[]): Map<number, Map<string, Entry>> {
   const byGoal = new Map<number, Map<string, Entry>>();
   for (const entry of entries) {
     let days = byGoal.get(entry.goalId);

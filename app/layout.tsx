@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Onest, Outfit } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Nav, NavLinks, TimeZoneSync } from "@/components/shell";
+import { SignOut, TimeZoneSync } from "@/components/shell";
 import "./globals.css";
 
 const outfit = Outfit({ subsets: ["latin"], weight: ["300", "500"], variable: "--font-outfit" });
@@ -23,9 +23,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link className="wordmark" href="/">
               tracker
             </Link>
-            <Suspense fallback={<NavLinks pathname={null} canSignOut={canSignOut} />}>
-              <Nav canSignOut={canSignOut} />
-            </Suspense>
+            {canSignOut && (
+              <Suspense>
+                <SignOut />
+              </Suspense>
+            )}
           </div>
         </header>
         <main className="container main">{children}</main>

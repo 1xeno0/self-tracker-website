@@ -1,26 +1,38 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState, useState } from "react";
 import { saveGoal, type FormState } from "@/app/actions";
 import { WEEKDAYS, isISODate } from "@/lib/dates";
 import { formatMoney, formatUnitsLong } from "@/lib/format";
-import { MON_TO_FRI, planGoal, type Goal, type GoalKind } from "@/lib/plan";
+import { GOAL_COLORS, MON_TO_FRI, planGoal, type Goal, type GoalColor, type GoalKind } from "@/lib/plan";
+
+export interface GoalDefaults {
+  startDate?: string;
+  dueDate?: string;
+  color: GoalColor;
+}
 
 interface Props {
   goal?: Goal;
+  defaults: GoalDefaults;
   today: string;
+  onDone: () => void;
+  onCancel: () => void;
 }
 
-export function GoalForm({ goal, today }: Props) {
-  const [state, action, pending] = useActionState<FormState, FormData>(saveGoal, {});
+export function GoalForm({ goal, defaults, today, onDone, onCancel }: Props) {
+  const [state, action, pending] = useActionState<FormState, FormData>(async (prev, form) => {
+    const result = await saveGoal(prev, form);
+    if (result.ok) onDone();
+    return result;
+  }, {});
   const [kind, setKind] = useState<GoalKind>(goal?.kind ?? "money");
   const [rate, setRate] = useState(goal?.rate?.toString() ?? "");
   const [target, setTarget] = useState(goal?.target.toString() ?? "");
   const [currency, setCurrency] = useState(goal?.currency ?? "$");
   const [unit, setUnit] = useState(goal?.kind === "task" ? goal.unit : "");
-  const [startDate, setStartDate] = useState(goal?.startDate ?? today);
-  const [dueDate, setDueDate] = useState(goal?.dueDate ?? "");
+  const [startDate, setStartDate] = useState(goal?.startDate ?? defaults.startDate ?? today);
+  const [dueDate, setDueDate] = useState(goal?.dueDate ?? defaults.dueDate ?? "");
   const [workDays, setWorkDays] = useState(goal?.workDays ?? MON_TO_FRI);
 
   const preview = previewText({ kind, rate, target, currency, unit, startDate, dueDate, workDays, today });
@@ -55,6 +67,7 @@ export function GoalForm({ goal, today }: Props) {
           name="name"
           required
           maxLength={80}
+          autoFocus
           defaultValue={goal?.name}
           placeholder={kind === "money" ? "Freelance work" : "Calculus problem set"}
         />
@@ -150,6 +163,24 @@ export function GoalForm({ goal, today }: Props) {
         </div>
       </fieldset>
 
+      <fieldset className="field">
+        <legend>colour</legend>
+        <div className="swatches">
+          {GOAL_COLORS.map((color) => (
+            <label key={color} className="swatch" data-color={color}>
+              <input
+                type="radio"
+                name="color"
+                value={color}
+                defaultChecked={(goal?.color ?? defaults.color) === color}
+                aria-label={color}
+              />
+              <span />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
       <p className="preview" aria-live="polite">
         {preview}
       </p>
@@ -164,9 +195,9 @@ export function GoalForm({ goal, today }: Props) {
         <button className="btn btn--primary" type="submit" disabled={pending}>
           {pending ? "saving" : goal ? "save changes" : "add goal"}
         </button>
-        <Link className="btn btn--quiet" href={goal ? "/goals" : "/"}>
+        <button type="button" className="btn btn--quiet" onClick={onCancel}>
           cancel
-        </Link>
+        </button>
       </div>
     </form>
   );
@@ -207,6 +238,7 @@ function previewText(d: Draft): string {
     startDate: d.startDate,
     dueDate: d.dueDate,
     workDays: d.workDays,
+    color: "violet",
     archived: false,
   };
   const plan = planGoal(goal, new Map(), d.today);

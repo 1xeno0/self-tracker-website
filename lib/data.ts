@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { query } from "./db";
 import { requireAuth } from "./auth";
-import type { Entry, Goal, GoalKind } from "./plan";
+import type { Entry, Goal, GoalColor, GoalKind } from "./plan";
 
 interface GoalRow {
   id: number;
@@ -14,6 +14,7 @@ interface GoalRow {
   start_date: string;
   due_date: string;
   work_days: number;
+  color: GoalColor;
   archived: boolean;
 }
 
@@ -25,7 +26,7 @@ interface EntryRow {
 }
 
 const GOAL_COLUMNS =
-  "id, kind, name, unit, rate, currency, target, start_date, due_date, work_days, archived";
+  "id, kind, name, unit, rate, currency, target, start_date, due_date, work_days, color, archived";
 
 function toGoal(row: GoalRow): Goal {
   return {
@@ -39,6 +40,7 @@ function toGoal(row: GoalRow): Goal {
     startDate: row.start_date,
     dueDate: row.due_date,
     workDays: row.work_days,
+    color: row.color,
     archived: row.archived,
   };
 }
@@ -55,12 +57,6 @@ export async function getGoals({ archived }: { archived: boolean }): Promise<Goa
     `select ${GOAL_COLUMNS} from goals ${archived ? "" : "where not archived"} order by archived, due_date, id`,
   );
   return rows.map(toGoal);
-}
-
-export async function getGoal(id: number): Promise<Goal | null> {
-  await beforeRead();
-  const [row] = await query<GoalRow>(`select ${GOAL_COLUMNS} from goals where id = $1`, [id]);
-  return row ? toGoal(row) : null;
 }
 
 /** Every entry of the given goals: plans need the whole history to sum progress. */
