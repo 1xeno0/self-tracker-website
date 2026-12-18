@@ -527,14 +527,6 @@ export function Planner({
           onReload={reload}
           reloading={reloading}
         />
-        <ExpensesPanel
-          expenses={expenses}
-          today={today}
-          dueThisMonth={thisMonth.due}
-          earnedThisMonth={thisMonth.earned}
-          onNew={() => setSheet({ type: "expense" })}
-          onMenu={expenseMenu}
-        />
       </GoalSidebar>
 
       <section className="board" aria-label="Calendar">
@@ -632,6 +624,17 @@ export function Planner({
           />
         )}
       </section>
+
+      <aside className="sidebar sidebar--right" aria-label="Expenses">
+        <ExpensesPanel
+          expenses={expenses}
+          today={today}
+          dueThisMonth={thisMonth.due}
+          earnedThisMonth={thisMonth.earned}
+          onNew={() => setSheet({ type: "expense" })}
+          onMenu={expenseMenu}
+        />
+      </aside>
 
       {dayPopover && (
         <Popover anchor={dayPopover.anchor} label={dayLabel(dayPopover.day)} onClose={() => setDayPopover(null)}>

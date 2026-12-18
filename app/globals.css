@@ -210,16 +210,37 @@ h3 {
 
 /* planner layout */
 
+/* goals and classes left, calendar in the middle, expenses right; below 90rem
+   expenses sit under the calendar, below 64rem everything stacks */
 .planner {
   display: grid;
-  grid-template-columns: 316px minmax(0, 1fr);
+  grid-template-columns: 316px minmax(0, 1fr) 300px;
+  grid-template-areas: "left board right";
   align-items: start;
   gap: var(--space-lg);
   padding-top: var(--space-lg);
 }
+.planner > .sidebar {
+  grid-area: left;
+}
+.planner > .board {
+  grid-area: board;
+}
+.planner > .sidebar--right {
+  grid-area: right;
+}
+@media (max-width: 90rem) {
+  .planner {
+    grid-template-columns: 316px minmax(0, 1fr);
+    grid-template-areas:
+      "left board"
+      "left right";
+  }
+}
 @media (max-width: 64rem) {
   .planner {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "left" "board" "right";
   }
 }
 
@@ -232,6 +253,16 @@ h3 {
   padding: var(--space-md);
   border-radius: var(--radius-card);
   background: var(--color-paper-2);
+}
+.sidebar--right .expenses {
+  padding-top: 0;
+  border-top: 0;
+}
+@media (min-width: 64rem) and (max-width: 90rem) {
+  .sidebar.sidebar--right {
+    position: static;
+    max-height: none;
+  }
 }
 @media (min-width: 64rem) {
   .sidebar {
