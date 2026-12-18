@@ -1,0 +1,78 @@
+// One query function over two drivers: Neon Postgres when DATABASE_URL is set
+// (Vercel), an embedded PGlite database in ./.data otherwise (local use).
+import { mkdirSync } from "node:fs";
+
+type Row = Record<string, unknown>;
+
+interface Driver {
+  query(text: string, params?: unknown[]): Promise<Row[]>;
+}
+
+const SCHEMA = [
+  `create table if not exists goals (
+    id serial primary key,
+    kind text not null check (kind in ('money', 'task')),
+    name text not null,
+    unit text not null,
+    rate double precision,
+    currency text not null default '$',
+    target double precision not null,
+    start_date text not null,
+    due_date text not null,
+    work_days integer not null default 127,
+    archived boolean not null default false,
+    created_at timestamptz not null default now()
+  )`,
+  `create table if not exists entries (
+    goal_id integer not null references goals(id) on delete cascade,
+    day text not null,
+    amount double precision,
+    skipped boolean not null default false,
+    primary key (goal_id, day)
+  )`,
+];
+
+// Two cold starts creating the schema at once can collide on the catalog;
+// the loser sees one of these and the tables exist either way.
+const ALREADY_EXISTS: Record<string, true> = { "42P07": true, "23505": true };
+
+function errorCode(error: unknown): string {
+  return error && typeof error === "object" && "code" in error ? String(error.code) : "";
+}
+
+async function connect(): Promise<Driver> {
+  // Drivers load lazily: the one not in use (PGlite ships a WASM build) is never pulled in.
+  let driver: Driver;
+  const url = process.env.DATABASE_URL;
+  if (url) {
+    const { neon } = await import("@neondatabase/serverless");
+    const sql = neon(url);
+    driver = { query: (text, params = []) => sql.query(text, params) as Promise<Row[]> };
+  } else {
+    const { PGlite } = await import("@electric-sql/pglite");
+    const dir = process.env.PGLITE_DIR ?? "./.data/pglite";
+    mkdirSync(dir, { recursive: true });
+    const db = new PGlite(dir);
+    driver = { query: async (text, params = []) => (await db.query<Row>(text, params)).rows };
+  }
+  for (const statement of SCHEMA) {
+    try {
+      await driver.query(statement);
+    } catch (error) {
+      if (!ALREADY_EXISTS[errorCode(error)]) throw error;
+    }
+  }
+  return driver;
+}
+
+// Kept on globalThis so dev-server reloads reuse one PGlite instance.
+const store = globalThis as { __trackerDb?: Promise<Driver> };
+
+export async function query<T = Row>(text: string, params: unknown[] = []): Promise<T[]> {
+  store.__trackerDb ??= connect().catch((error) => {
+    store.__trackerDb = undefined;
+    throw error;
+  });
+  const driver = await store.__trackerDb;
+  return (await driver.query(text, params)) as T[];
+}
