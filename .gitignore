@@ -134,3 +134,10 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+# Local embedded database (PGlite)
+/.data
+
+# Next.js / Vercel generated
+next-env.d.ts
+.vercel
