@@ -265,11 +265,11 @@ h3 {
   padding-top: 0;
   border-top: 0;
 }
-@media (min-width: 64rem) and (max-width: 75rem) {
-  .sidebar.sidebar--right {
-    position: static;
-    max-height: none;
-  }
+/* The expenses column grows with its list instead of scrolling inside itself. */
+.sidebar.sidebar--right {
+  position: static;
+  max-height: none;
+  overflow: visible;
 }
 @media (min-width: 64rem) {
   .sidebar {
@@ -1334,7 +1334,7 @@ dialog::backdrop {
   padding: var(--space-lg) var(--space-xl);
 }
 .sheet {
-  width: min(560px, 100%);
+  width: min(880px, 100%);
   max-width: none;
   height: 100dvh;
   max-height: none;
@@ -1357,6 +1357,24 @@ dialog::backdrop {
 }
 .sheet__head h2 {
   font-size: var(--text-2xl);
+}
+.sheet .modal__body {
+  gap: var(--space-md);
+}
+/* Wide screens: fields two to a row so a whole form fits without scrolling;
+   previews, errors and actions run the full width. */
+@media (min-width: 60rem) {
+  .sheet .form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--space-md) var(--space-xl);
+  }
+  .sheet .form > .preview,
+  .sheet .form > .offer,
+  .sheet .form > .form-error,
+  .sheet .form > .form-actions {
+    grid-column: 1 / -1;
+  }
 }
 .confirm {
   width: min(460px, calc(100% - 32px));
