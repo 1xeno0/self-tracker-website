@@ -1,7 +1,15 @@
 "use client";
 
 import { formatDay, formatMonth } from "@/lib/dates";
-import { monthlyAmount, myAmount, nextCharge, totalsByCurrency, type Cadence, type Expense } from "@/lib/expenses";
+import {
+  expenseStatus,
+  monthlyAmount,
+  myAmount,
+  totalsByCurrency,
+  type Cadence,
+  type Expense,
+  type ExpenseStatus,
+} from "@/lib/expenses";
 import { formatMoney } from "@/lib/format";
 import { METHOD_LABEL } from "./expense-form";
 import { Icon } from "./icons";
@@ -19,19 +27,52 @@ interface Props {
   /** Money logged on paid goals in today's month, by currency. */
   earnedThisMonth: Map<string, number>;
   onNew: () => void;
+  /** Charges marked paid, as paymentKey(expenseId, due). */
+  paid: Set<string>;
   /** Opens the expense's full view (its edit form). */
   onOpen: (expense: Expense) => void;
   onMenu: (expense: Expense, anchor: Anchor) => void;
+  onTogglePaid: (expense: Expense, due: string, paid: boolean) => void;
 }
 
-export function ExpensesPanel({ expenses, today, dueThisMonth, earnedThisMonth, onNew, onOpen, onMenu }: Props) {
+const short = (day: string) => formatDay(day, { month: "short", day: "numeric" });
+
+/** "overdue since Dec 18", "due today", "next Jan 5", "paused" or "ended". */
+function statusText(expense: Expense, status: ExpenseStatus, today: string): string {
+  if (expense.paused) return "paused";
+  const { focus, focusPaid, nextUnpaid } = status;
+  if (focus && !focusPaid && focus.day < today) return `overdue since ${short(focus.day)}`;
+  if (focus && !focusPaid && focus.day === today) return "due today";
+  return nextUnpaid ? `next ${short(nextUnpaid.day)}` : "ended";
+}
+
+/** Where a row sorts: yours first, then someone else's, paused last; inside each, the next unpaid charge first. */
+function sortKey(expense: Expense, status: ExpenseStatus): string {
+  const group = expense.paused ? 2 : expense.share === "others" ? 1 : 0;
+  return `${group}${status.nextUnpaid?.day ?? "9999"}`;
+}
+
+export function ExpensesPanel({
+  expenses,
+  today,
+  dueThisMonth,
+  earnedThisMonth,
+  paid,
+  onNew,
+  onOpen,
+  onMenu,
+  onTogglePaid,
+}: Props) {
   // A one-time charge (ends on its due date) is in the calendar but not a monthly cost;
   // neither is one someone else pays.
   const active = expenses.filter((e) => !e.paused && e.endDate !== e.startDate && e.share !== "others");
   const monthly = totalsByCurrency(active.map((e) => ({ currency: e.currency, amount: monthlyAmount(e) })));
   const rows = expenses
-    .map((expense) => ({ expense, next: expense.paused ? null : nextCharge(expense, today) }))
-    .sort((a, b) => Number(a.expense.paused) - Number(b.expense.paused) || (a.next ?? "9").localeCompare(b.next ?? "9"));
+    .map((expense) => {
+      const status = expenseStatus(expense, paid, today);
+      return { expense, status, key: sortKey(expense, status) };
+    })
+    .sort((a, b) => a.key.localeCompare(b.key));
   const monthName = formatMonth(today.slice(0, 7)).split(" ")[0];
 
   return (
@@ -85,7 +126,10 @@ export function ExpensesPanel({ expenses, today, dueThisMonth, earnedThisMonth, 
             );
           })}
           <ul className="expense-list expense-list--open">
-            {rows.map(({ expense, next }) => (
+            {rows.map(({ expense, status }) => {
+              const { focus, focusPaid } = status;
+              const overdue = focus !== null && !focusPaid && focus.day <= today;
+              return (
               <li
                 key={expense.id}
                 data-paused={expense.paused || expense.share === "others" || undefined}
@@ -102,13 +146,8 @@ export function ExpensesPanel({ expenses, today, dueThisMonth, earnedThisMonth, 
                 >
                   <span className="expense-list__main">
                     <span className="expense-list__name">{expense.name}</span>
-                    <span className="expense-list__meta">
-                      {expense.paused
-                        ? "paused"
-                        : next
-                          ? `next ${formatDay(next, { month: "short", day: "numeric" })}`
-                          : "ended"}
-                      , {METHOD_LABEL[expense.method]}
+                    <span className="expense-list__meta" data-overdue={overdue || undefined}>
+                      {statusText(expense, status, today)}, {METHOD_LABEL[expense.method]}
                       {SHARE_META[expense.share]}
                     </span>
                   </span>
@@ -119,16 +158,28 @@ export function ExpensesPanel({ expenses, today, dueThisMonth, earnedThisMonth, 
                     </span>
                   </span>
                 </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={`More for ${expense.name}`}
-                  onClick={(e) => onMenu(expense, e.currentTarget.getBoundingClientRect())}
-                >
-                  <Icon name="more" />
-                </button>
+                {focus && !expense.paused && expense.share !== "others" ? (
+                  <button
+                    type="button"
+                    className="paid-tag"
+                    aria-pressed={focusPaid}
+                    data-overdue={overdue || undefined}
+                    aria-label={`Paid: ${expense.name}, ${short(focus.due)} charge`}
+                    title={
+                      focusPaid
+                        ? `The ${short(focus.due)} charge is paid. Click to undo.`
+                        : `Mark the ${short(focus.due)} charge as paid`
+                    }
+                    onClick={() => onTogglePaid(expense, focus.due, !focusPaid)}
+                  >
+                    paid
+                  </button>
+                ) : (
+                  <span className="paid-tag paid-tag--none" aria-hidden="true" />
+                )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </>
       )}

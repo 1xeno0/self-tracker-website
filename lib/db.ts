@@ -45,6 +45,12 @@ const SCHEMA = [
   )`,
   "alter table expenses add column if not exists method text not null default 'card'",
   "alter table expenses add column if not exists share text not null default 'mine'",
+  `create table if not exists expense_payments (
+    expense_id integer not null references expenses(id) on delete cascade,
+    due text not null,
+    paid_at timestamptz not null default now(),
+    primary key (expense_id, due)
+  )`,
   `create table if not exists courses (
     id serial primary key,
     source text not null check (source in ('ufind', 'ics')),

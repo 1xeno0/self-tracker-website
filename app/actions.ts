@@ -202,6 +202,21 @@ export async function saveExpense(_prev: FormState, form: FormData): Promise<For
   return { ok: true };
 }
 
+/** Marks one charge of an expense paid (or not), by the date it was due. */
+export async function setChargePaid(expenseId: number, due: string, paid: boolean) {
+  await requireAuth();
+  if (!Number.isInteger(expenseId) || !isISODate(due)) throw new Error("Bad charge");
+  if (paid) {
+    await query("insert into expense_payments (expense_id, due) values ($1, $2) on conflict do nothing", [
+      expenseId,
+      due,
+    ]);
+  } else {
+    await query("delete from expense_payments where expense_id = $1 and due = $2", [expenseId, due]);
+  }
+  refresh();
+}
+
 export async function setExpensePaused(id: number, paused: boolean) {
   await requireAuth();
   await query("update expenses set paused = $2 where id = $1", [id, paused]);

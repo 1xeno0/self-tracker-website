@@ -125,9 +125,38 @@ function monthFromIndex(index: number): string {
   return `${year}-${String((index % 12) + 1).padStart(2, "0")}`;
 }
 
-/** The next charge on or after `today`, within two years. */
-export function nextCharge(expense: Expense, today: string): string | null {
-  return chargesBetween([expense], today, addDays(today, 731))[0]?.day ?? null;
+/** A charge you marked paid, keyed by its due date (stable even when the bank moves the day). */
+export interface Payment {
+  expenseId: number;
+  due: string;
+}
+
+export function paymentKey(expenseId: number, due: string): string {
+  return `${expenseId}|${due}`;
+}
+
+export interface ExpenseStatus {
+  /** The charge the paid tag is about: the oldest unpaid one already due, else one paid ahead, else the latest past one, else the next. */
+  focus: Charge | null;
+  focusPaid: boolean;
+  /** The oldest unpaid charge, due or upcoming: what the list sorts by. */
+  nextUnpaid: Charge | null;
+}
+
+/** Where an expense stands today given the charges marked paid (looks back a year at most). */
+export function expenseStatus(expense: Expense, paid: Set<string>, today: string): ExpenseStatus {
+  const yearAgo = addDays(today, -366);
+  const charges = chargesBetween([expense], expense.startDate > yearAgo ? expense.startDate : yearAgo, addDays(today, 731));
+  const isPaid = (c: Charge) => paid.has(paymentKey(expense.id, c.due));
+  const nextUnpaid = charges.find((c) => !isPaid(c)) ?? null;
+  let focus: Charge | null;
+  if (nextUnpaid && nextUnpaid.day <= today) focus = nextUnpaid;
+  else {
+    const paidAhead = charges.find((c) => c.day > today && isPaid(c));
+    const lastPast = charges.findLast((c) => c.day <= today);
+    focus = paidAhead ?? lastPast ?? nextUnpaid;
+  }
+  return { focus, focusPaid: focus !== null && isPaid(focus), nextUnpaid };
 }
 
 /** Sums by currency, so mixed currencies never add up into one figure. */

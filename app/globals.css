@@ -595,6 +595,54 @@ h3 {
 .expense-list--open li:hover .expense-list__name {
   color: var(--color-accent-deep);
 }
+/* paid tag: a toggle for the charge that matters now */
+.paid-tag {
+  flex: none;
+  min-width: 52px;
+  min-height: 28px;
+  padding: 0 var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--color-rule-2);
+  color: var(--color-muted);
+  font: 500 var(--text-xs) / 1 var(--font-display);
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out),
+    box-shadow var(--dur-micro) var(--ease-out);
+}
+.paid-tag:hover {
+  box-shadow: inset 0 0 0 1.5px var(--color-ink);
+  color: var(--color-ink);
+}
+.paid-tag[data-overdue] {
+  box-shadow: inset 0 0 0 1.5px var(--color-error);
+  color: var(--color-error);
+}
+.paid-tag[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--color-success) 16%, var(--color-paper));
+  box-shadow: none;
+  color: var(--color-success);
+}
+.paid-tag:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.paid-tag--none {
+  visibility: hidden;
+}
+.expense-list__meta[data-overdue] {
+  color: var(--color-error);
+}
+.popover__charge-end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.chip--charge[data-paid] {
+  border-color: color-mix(in oklab, var(--color-success) 45%, var(--color-paper));
+  color: var(--color-success);
+}
 .form-actions__delete {
   margin-left: auto;
   color: var(--color-error);

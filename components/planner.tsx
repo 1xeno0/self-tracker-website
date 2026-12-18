@@ -10,6 +10,7 @@ import {
   markDaysOff,
   reloadClasses,
   saveEntry,
+  setChargePaid,
   setArchived,
   setCourseHidden,
   setExpensePaused,
@@ -43,7 +44,15 @@ import {
   type DayOffChange,
   type DayOffRepeat,
 } from "@/lib/days-off";
-import { chargesBetween, myAmount, totalsByCurrency, type Charge, type Expense } from "@/lib/expenses";
+import {
+  chargesBetween,
+  myAmount,
+  paymentKey,
+  totalsByCurrency,
+  type Charge,
+  type Expense,
+  type Payment,
+} from "@/lib/expenses";
 import { dayNote, formatMoney, formatUnits } from "@/lib/format";
 import { GOAL_COLORS, dayState, trackGoals, type Entry, type Goal } from "@/lib/plan";
 import { MonthGrid, WeekGrid, dayLabel, dayOffNote, movedNote, shareNote, uniNote } from "./calendar";
@@ -65,6 +74,7 @@ interface Props {
   goals: Goal[];
   entries: Entry[];
   expenses: Expense[];
+  payments: Payment[];
   courses: CourseView[];
   sessions: ClassSession[];
   daysOff: DayOff[];
@@ -148,10 +158,20 @@ const SHORTCUTS: [string, string][] = [
   ["?", "show these shortcuts"],
 ];
 
+interface PaymentChange extends Payment {
+  paid: boolean;
+}
+
+function applyPayment(payments: Payment[], { expenseId, due, paid }: PaymentChange): Payment[] {
+  const rest = payments.filter((p) => p.expenseId !== expenseId || p.due !== due);
+  return paid ? [...rest, { expenseId, due }] : rest;
+}
+
 export function Planner({
   goals,
   entries,
   expenses,
+  payments,
   courses,
   sessions,
   daysOff,
@@ -172,6 +192,22 @@ export function Planner({
   const [reloading, startReload] = useTransition();
   const [optimisticEntries, addChanges] = useOptimistic(entries, applyChanges);
   const [optimisticDaysOff, addDayOffChange] = useOptimistic(daysOff, applyDayOffChange);
+  const [optimisticPayments, addPaymentChange] = useOptimistic(payments, applyPayment);
+  const paid = useMemo(
+    () => new Set(optimisticPayments.map((p) => paymentKey(p.expenseId, p.due))),
+    [optimisticPayments],
+  );
+
+  function togglePaid(expense: Expense, due: string, value: boolean) {
+    startTransition(async () => {
+      addPaymentChange({ expenseId: expense.id, due, paid: value });
+      try {
+        await setChargePaid(expense.id, due, value);
+      } catch {
+        setToast({ message: "Not saved. Check your connection and try again." });
+      }
+    });
+  }
   const [selection, setSelection] = useState<Set<string>>(() => new Set());
 
   const active = useMemo(() => goals.filter((g) => !g.archived), [goals]);
@@ -602,6 +638,7 @@ export function Planner({
 
         {view === "month" ? (
           <MonthGrid
+            paid={paid}
             days={days}
             month={month}
             today={today}
@@ -617,6 +654,7 @@ export function Planner({
           />
         ) : (
           <WeekGrid
+            paid={paid}
             days={days}
             today={today}
             tracked={shown}
@@ -636,8 +674,10 @@ export function Planner({
           dueThisMonth={thisMonth.due}
           earnedThisMonth={thisMonth.earned}
           onNew={() => setSheet({ type: "expense" })}
+          paid={paid}
           onOpen={(expense) => setSheet({ type: "expense", expense })}
           onMenu={expenseMenu}
+          onTogglePaid={togglePaid}
         />
       </aside>
 
@@ -757,16 +797,30 @@ export function Planner({
                 const detail =
                   [shareNote(charge.expense), movedNote(charge)].filter(Boolean).join("; ") ||
                   (charge.expense.method === "card" ? "card, books a few business days later" : null);
+                const isPaid = paid.has(paymentKey(charge.expense.id, charge.due));
                 return (
                   <li key={`${charge.expense.id}:${charge.due}`}>
                     <span>
                       {charge.expense.name}
                       {detail && <span className="popover__detail">{detail}</span>}
                     </span>
-                    <span className="num">
-                      {formatMoney(
-                        charge.expense,
-                        charge.expense.share === "others" ? charge.expense.amount : myAmount(charge.expense),
+                    <span className="popover__charge-end">
+                      <span className="num">
+                        {formatMoney(
+                          charge.expense,
+                          charge.expense.share === "others" ? charge.expense.amount : myAmount(charge.expense),
+                        )}
+                      </span>
+                      {charge.expense.share !== "others" && (
+                        <button
+                          type="button"
+                          className="paid-tag"
+                          aria-pressed={isPaid}
+                          aria-label={`Paid: ${charge.expense.name}`}
+                          onClick={() => togglePaid(charge.expense, charge.due, !isPaid)}
+                        >
+                          paid
+                        </button>
                       )}
                     </span>
                   </li>

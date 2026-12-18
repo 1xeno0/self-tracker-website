@@ -1,7 +1,7 @@
 import type { ClassSession, Course, CourseView } from "./courses";
-import { getCourses, getDaysOff, getEntries, getExpenses, getGoals } from "./data";
+import { getCourses, getDaysOff, getEntries, getExpenses, getGoals, getPayments } from "./data";
 import type { DayOff } from "./days-off";
-import type { Expense } from "./expenses";
+import type { Expense, Payment } from "./expenses";
 import { fetchFeed } from "./feeds";
 import { parseUfindSummary } from "./ics";
 import type { Entry, Goal } from "./plan";
@@ -12,6 +12,7 @@ interface PlannerData {
   goals: Goal[];
   entries: Entry[];
   expenses: Expense[];
+  payments: Payment[];
   courses: CourseView[];
   sessions: ClassSession[];
   daysOff: DayOff[];
@@ -26,11 +27,12 @@ export async function loadPlanner(): Promise<PlannerData> {
     getCourses(),
     getDaysOff(),
   ]);
-  const [entries, classes] = await Promise.all([
+  const [entries, classes, payments] = await Promise.all([
     getEntries(goals.filter((g) => !g.archived).map((g) => g.id)),
     loadClasses(courses),
+    getPayments(today),
   ]);
-  return { today, goals, entries, expenses, daysOff, ...classes };
+  return { today, goals, entries, expenses, payments, daysOff, ...classes };
 }
 
 /** Sessions of every shown course. A feed that fails leaves its course with an error and no sessions. */

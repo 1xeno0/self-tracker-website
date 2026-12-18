@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { WEEKDAYS, eachDay, formatDay, weekdayIndex } from "@/lib/dates";
 import { timeRange, type ClassSession } from "@/lib/courses";
 import type { DayOff } from "@/lib/days-off";
-import { myAmount, type Charge } from "@/lib/expenses";
+import { myAmount, paymentKey, type Charge } from "@/lib/expenses";
 import { dayNote, formatMoney, formatUnits } from "@/lib/format";
 import { closedReason, holidayOn, type Holiday } from "@/lib/holidays";
 import { dayState, type DayState, type GoalKind, type TrackedGoal } from "@/lib/plan";
@@ -85,10 +85,10 @@ export function shareNote(expense: Charge["expense"]): string | null {
   return null;
 }
 
-function ChargeChip({ charge }: { charge: Charge }) {
+function ChargeChip({ charge, paid }: { charge: Charge; paid: boolean }) {
   const moved = movedNote(charge);
   const share = shareNote(charge.expense);
-  const title = [share, moved].filter(Boolean).join("; ");
+  const title = [paid ? "paid" : null, share, moved].filter(Boolean).join("; ");
   // Someone else's charge shows its full amount, greyed; a split one shows your half.
   const shown = charge.expense.share === "others" ? charge.expense.amount : myAmount(charge.expense);
   return (
@@ -96,6 +96,7 @@ function ChargeChip({ charge }: { charge: Charge }) {
       className="chip chip--charge"
       data-moved={moved ? "" : undefined}
       data-share={charge.expense.share}
+      data-paid={paid || undefined}
       title={title || undefined}
     >
       <span className="chip__value">{formatMoney(charge.expense, shown)}</span>
@@ -134,6 +135,8 @@ interface GridProps {
   tracked: TrackedGoal[];
   /** Expense charges keyed by day. */
   charges: Map<string, Charge[]>;
+  /** Charges marked paid, as paymentKey(expenseId, due). */
+  paid: Set<string>;
   /** Class sessions keyed by day, sorted by start. */
   classes: Map<string, ClassSession[]>;
   /** Days off keyed by day, each with the rule that makes it off. */
@@ -157,6 +160,7 @@ export function MonthGrid({
   today,
   tracked,
   charges,
+  paid,
   classes,
   daysOff,
   openDay,
@@ -344,7 +348,11 @@ export function MonthGrid({
                 </li>
               ))}
               {shownCharges.map((charge) => (
-                <ChargeChip key={`e${charge.expense.id}:${charge.due}`} charge={charge} />
+                <ChargeChip
+                  key={`e${charge.expense.id}:${charge.due}`}
+                  charge={charge}
+                  paid={paid.has(paymentKey(charge.expense.id, charge.due))}
+                />
               ))}
               {hidden > 0 && <li className="day__more">{hidden} more</li>}
             </ul>
@@ -360,6 +368,7 @@ export function WeekGrid({
   today,
   tracked,
   charges,
+  paid,
   classes,
   daysOff,
   onDayMenu,
@@ -437,7 +446,11 @@ export function WeekGrid({
           {(charges.get(day) ?? []).length > 0 && (
             <ul className="week__charges" aria-label="Charges">
               {(charges.get(day) ?? []).map((charge) => (
-                <ChargeChip key={`${charge.expense.id}:${charge.due}`} charge={charge} />
+                <ChargeChip
+                  key={`${charge.expense.id}:${charge.due}`}
+                  charge={charge}
+                  paid={paid.has(paymentKey(charge.expense.id, charge.due))}
+                />
               ))}
             </ul>
           )}

@@ -13,12 +13,13 @@ export default function Home({ searchParams }: PageProps<"/">) {
 
 async function PlannerData({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
   const params = await searchParams;
-  const { today, goals, entries, expenses, courses, sessions, daysOff } = await loadPlanner();
+  const { today, goals, entries, expenses, payments, courses, sessions, daysOff } = await loadPlanner();
   return (
     <Planner
       goals={goals}
       entries={entries}
       expenses={expenses}
+      payments={payments}
       courses={courses}
       sessions={sessions}
       daysOff={daysOff}

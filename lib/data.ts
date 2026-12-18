@@ -1,9 +1,10 @@
 import { connection } from "next/server";
 import { query } from "./db";
 import { requireAuth } from "./auth";
+import { addDays } from "./dates";
 import type { Course, CourseSource } from "./courses";
 import type { DayOff, DayOffRepeat } from "./days-off";
-import type { Cadence, Expense, ExpenseKind, PaymentMethod, Share } from "./expenses";
+import type { Cadence, Expense, ExpenseKind, Payment, PaymentMethod, Share } from "./expenses";
 import type { Entry, Goal, GoalColor, GoalKind } from "./plan";
 
 interface GoalRow {
@@ -150,6 +151,16 @@ export async function readDaysOff(): Promise<DayOff[]> {
      order by case d.repeat when 'once' then 0 when 'weekly' then 1 else 2 end, d.day, d.id`,
   );
   return rows.map((r) => ({ id: r.id, day: r.day, repeat: r.repeat, until: r.until, skips: r.skips }));
+}
+
+/** Charges marked paid in the last year and ahead; older ones no longer decide anything. */
+export async function getPayments(today: string): Promise<Payment[]> {
+  await beforeRead();
+  const rows = await query<{ expense_id: number; due: string }>(
+    "select expense_id, due from expense_payments where due >= $1",
+    [addDays(today, -400)],
+  );
+  return rows.map((r) => ({ expenseId: r.expense_id, due: r.due }));
 }
 
 /** Every entry of the given goals: plans need the whole history to sum progress. */
