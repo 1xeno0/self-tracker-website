@@ -7,6 +7,7 @@ import { query } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
 import { AUTH_COOKIE, authMode, authToken } from "@/lib/auth-token";
 import { isISODate } from "@/lib/dates";
+import { CADENCES } from "@/lib/expenses";
 import { GOAL_COLORS } from "@/lib/plan";
 
 export interface FormState {
@@ -100,6 +101,55 @@ export async function saveGoal(_prev: FormState, form: FormData): Promise<FormSt
   }
   refresh();
   return { ok: true };
+}
+
+export async function saveExpense(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireAuth();
+  const id = form.get("id") ? Number(form.get("id")) : null;
+  const kind = form.get("kind") === "subscription" ? "subscription" : "expense";
+  const name = String(form.get("name") ?? "").trim();
+  const amount = positive(form, "amount");
+  const currency = String(form.get("currency") ?? "").trim() || "$";
+  const cadence = CADENCES.find((c) => c === form.get("cadence")) ?? "monthly";
+  const startDate = form.get("startDate");
+  const endDate = form.get("endDate") || null;
+
+  if (!name) return { error: "Give it a name." };
+  if (name.length > 80 || currency.length > 3) return { error: "That name is too long." };
+  if (amount === null) return { error: "Enter what it costs." };
+  if (!isISODate(startDate)) return { error: "Pick the next charge date." };
+  if (endDate !== null && (!isISODate(endDate) || endDate < startDate)) {
+    return { error: "The end date has to come after the next charge." };
+  }
+
+  const values = [kind, name, amount, currency, cadence, startDate, endDate];
+  if (id === null) {
+    await query(
+      `insert into expenses (kind, name, amount, currency, cadence, start_date, end_date)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      values,
+    );
+  } else {
+    await query(
+      `update expenses set kind = $1, name = $2, amount = $3, currency = $4, cadence = $5,
+       start_date = $6, end_date = $7 where id = $8`,
+      [...values, id],
+    );
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function setExpensePaused(id: number, paused: boolean) {
+  await requireAuth();
+  await query("update expenses set paused = $2 where id = $1", [id, paused]);
+  refresh();
+}
+
+export async function deleteExpense(id: number) {
+  await requireAuth();
+  await query("delete from expenses where id = $1", [id]);
+  refresh();
 }
 
 export async function setArchived(id: number, archived: boolean) {

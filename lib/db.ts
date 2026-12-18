@@ -31,6 +31,18 @@ const SCHEMA = [
     primary key (goal_id, day)
   )`,
   "alter table goals add column if not exists color text not null default 'violet'",
+  `create table if not exists expenses (
+    id serial primary key,
+    kind text not null check (kind in ('expense', 'subscription')),
+    name text not null,
+    amount double precision not null,
+    currency text not null default '$',
+    cadence text not null check (cadence in ('weekly', 'monthly', 'yearly')),
+    start_date text not null,
+    end_date text,
+    paused boolean not null default false,
+    created_at timestamptz not null default now()
+  )`,
 ];
 
 // Two cold starts creating the schema at once can collide on the catalog;

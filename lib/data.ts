@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { query } from "./db";
 import { requireAuth } from "./auth";
+import type { Cadence, Expense, ExpenseKind } from "./expenses";
 import type { Entry, Goal, GoalColor, GoalKind } from "./plan";
 
 interface GoalRow {
@@ -57,6 +58,36 @@ export async function getGoals({ archived }: { archived: boolean }): Promise<Goa
     `select ${GOAL_COLUMNS} from goals ${archived ? "" : "where not archived"} order by archived, due_date, id`,
   );
   return rows.map(toGoal);
+}
+
+interface ExpenseRow {
+  id: number;
+  kind: ExpenseKind;
+  name: string;
+  amount: number;
+  currency: string;
+  cadence: Cadence;
+  start_date: string;
+  end_date: string | null;
+  paused: boolean;
+}
+
+export async function getExpenses(): Promise<Expense[]> {
+  await beforeRead();
+  const rows = await query<ExpenseRow>(
+    "select id, kind, name, amount, currency, cadence, start_date, end_date, paused from expenses order by paused, name, id",
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    name: r.name,
+    amount: r.amount,
+    currency: r.currency,
+    cadence: r.cadence,
+    startDate: r.start_date,
+    endDate: r.end_date,
+    paused: r.paused,
+  }));
 }
 
 /** Every entry of the given goals: plans need the whole history to sum progress. */

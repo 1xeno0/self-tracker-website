@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
-import { deleteGoal, markDay, saveEntry, setArchived } from "@/app/actions";
+import { deleteExpense, deleteGoal, markDay, saveEntry, setArchived, setExpensePaused } from "@/app/actions";
 import {
   addDays,
   addMonths,
@@ -11,10 +11,13 @@ import {
   lastDayOfMonth,
   startOfWeek,
 } from "@/lib/dates";
+import { chargesBetween, totalsByCurrency, type Charge, type Expense } from "@/lib/expenses";
 import { dayNote, formatMoney, formatUnits } from "@/lib/format";
 import { GOAL_COLORS, dayState, trackGoals, type Entry, type Goal } from "@/lib/plan";
 import { MonthGrid, WeekGrid, dayLabel } from "./calendar";
 import { EntryCell, type EntryValue } from "./entry-cell";
+import { ExpenseForm } from "./expense-form";
+import { ExpensesPanel } from "./expenses-panel";
 import { GoalForm, type GoalDefaults } from "./goal-form";
 import { GoalSidebar } from "./goal-sidebar";
 import { Icon } from "./icons";
@@ -25,9 +28,22 @@ export type View = "month" | "week";
 interface Props {
   goals: Goal[];
   entries: Entry[];
+  expenses: Expense[];
   today: string;
   initialView: View;
   initialDay: string;
+}
+
+type Sheet =
+  | { type: "goal"; goal?: Goal; defaults: GoalDefaults }
+  | { type: "expense"; expense?: Expense; startDate?: string };
+
+type Deletion = { type: "goal"; goal: Goal } | { type: "expense"; expense: Expense };
+
+function chargesByDay(charges: Charge[]): Map<string, Charge[]> {
+  const byDay = new Map<string, Charge[]>();
+  for (const charge of charges) byDay.set(charge.day, [...(byDay.get(charge.day) ?? []), charge]);
+  return byDay;
 }
 
 interface EntryChange {
@@ -47,22 +63,28 @@ function applyChanges(entries: Entry[], changes: EntryChange[]): Entry[] {
   return next;
 }
 
+function sheetTitle(sheet: Sheet | null): string {
+  if (sheet?.type === "expense") return sheet.expense ? "edit expense" : "new expense";
+  return sheet?.goal ? "edit goal" : "new goal";
+}
+
 const SHORTCUTS: [string, string][] = [
   ["t", "jump to today"],
   ["← →  or  j k", "previous or next month (week)"],
   ["m  /  w", "month or week view"],
   ["c", "create a goal"],
+  ["e", "add an expense or subscription"],
   ["?", "show these shortcuts"],
 ];
 
-export function Planner({ goals, entries, today, initialView, initialDay }: Props) {
+export function Planner({ goals, entries, expenses, today, initialView, initialDay }: Props) {
   const [view, setView] = useState<View>(initialView);
   const [anchorDay, setAnchorDay] = useState(initialDay);
   const [focusGoal, setFocusGoal] = useState<number | null>(null);
   const [dayPopover, setDayPopover] = useState<{ day: string; anchor: Anchor } | null>(null);
   const [menu, setMenu] = useState<{ anchor: Anchor; items: MenuItem[]; label: string } | null>(null);
-  const [sheet, setSheet] = useState<{ goal?: Goal; defaults: GoalDefaults } | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<Goal | null>(null);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Deletion | null>(null);
   const [toast, setToast] = useState<{ message: string; undo?: () => void } | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [, startTransition] = useTransition();
@@ -82,6 +104,10 @@ export function Planner({ goals, entries, today, initialView, initialDay }: Prop
     const first = startOfWeek(`${month}-01`);
     return eachDay(first, addDays(startOfWeek(lastDayOfMonth(month)), 6));
   }, [view, anchorDay, month]);
+  const charges = useMemo(
+    () => chargesByDay(chargesBetween(expenses, days[0], days[days.length - 1])),
+    [expenses, days],
+  );
 
   // Keep the view in the URL so a reload or a shared link opens the same place.
   useEffect(() => {
@@ -124,7 +150,7 @@ export function Planner({ goals, entries, today, initialView, initialDay }: Prop
     (defaults: Partial<GoalDefaults> = {}) => {
       const used = new Set(active.map((g) => g.color));
       const color = GOAL_COLORS.find((c) => !used.has(c)) ?? GOAL_COLORS[active.length % GOAL_COLORS.length];
-      setSheet({ defaults: { color, ...defaults } });
+      setSheet({ type: "goal", defaults: { color, ...defaults } });
     },
     [active],
   );
@@ -145,6 +171,7 @@ export function Planner({ goals, entries, today, initialView, initialDay }: Prop
         m: () => setView("month"),
         w: () => setView("week"),
         c: () => newGoal(),
+        e: () => setSheet({ type: "expense" }),
         "?": () => setShortcutsOpen(true),
       };
       const act = actions[e.key];
@@ -181,6 +208,7 @@ export function Planner({ goals, entries, today, initialView, initialDay }: Prop
       "separator",
       { label: `new goal starting ${short}`, onSelect: () => newGoal({ startDate: day }) },
       { label: `new goal due ${short}`, onSelect: () => newGoal({ dueDate: day }) },
+      { label: `add expense charged ${short}`, onSelect: () => setSheet({ type: "expense", startDate: day }) },
       "separator",
       view === "month"
         ? { label: "open this week", onSelect: () => (setView("week"), setAnchorDay(day)) }
@@ -206,23 +234,41 @@ export function Planner({ goals, entries, today, initialView, initialDay }: Prop
     const items: MenuItem[] = goal.archived
       ? [
           { label: "restore", onSelect: () => archive(goal, false) },
-          { label: "edit goal", onSelect: () => setSheet({ goal, defaults: { color: goal.color } }) },
+          { label: "edit goal", onSelect: () => setSheet({ type: "goal", goal, defaults: { color: goal.color } }) },
           "separator",
-          { label: "delete", danger: true, onSelect: () => setConfirmDelete(goal) },
+          { label: "delete", danger: true, onSelect: () => setConfirmDelete({ type: "goal", goal }) },
         ]
       : [
           { label: "log today", onSelect: () => openDay(today, anchor) },
-          { label: "edit goal", onSelect: () => setSheet({ goal, defaults: { color: goal.color } }) },
+          { label: "edit goal", onSelect: () => setSheet({ type: "goal", goal, defaults: { color: goal.color } }) },
           {
             label: focusGoal === goal.id ? "show all goals" : "show only this goal",
             onSelect: () => setFocusGoal(focusGoal === goal.id ? null : goal.id),
           },
           "separator",
           { label: "archive", onSelect: () => archive(goal, true) },
-          { label: "delete", danger: true, onSelect: () => setConfirmDelete(goal) },
+          { label: "delete", danger: true, onSelect: () => setConfirmDelete({ type: "goal", goal }) },
         ];
     setDayPopover(null);
     setMenu({ anchor, items, label: goal.name });
+  }
+
+  function expenseMenu(expense: Expense, anchor: Anchor) {
+    const items: MenuItem[] = [
+      { label: "edit", onSelect: () => setSheet({ type: "expense", expense }) },
+      {
+        label: expense.paused ? "resume" : "pause",
+        onSelect: () =>
+          startTransition(async () => {
+            await setExpensePaused(expense.id, !expense.paused);
+            setToast({ message: expense.paused ? `Resumed ${expense.name}.` : `Paused ${expense.name}.` });
+          }),
+      },
+      "separator",
+      { label: "delete", danger: true, onSelect: () => setConfirmDelete({ type: "expense", expense }) },
+    ];
+    setDayPopover(null);
+    setMenu({ anchor, items, label: expense.name });
   }
 
   // Figures for the visible days.
@@ -241,8 +287,31 @@ export function Planner({ goals, entries, today, initialView, initialDay }: Prop
         }
       }
     }
-    return { hours, earned: [...earned], loggedDays: loggedDays.size };
-  }, [days, view, month, tracked]);
+    const due = totalsByCurrency(
+      [...charges.values()].flat().flatMap((c) => (inView.has(c.day) ? [{ currency: c.expense.currency, amount: c.expense.amount }] : [])),
+    );
+    return { hours, earned: [...earned], loggedDays: loggedDays.size, due };
+  }, [days, view, month, tracked, charges]);
+
+  // This calendar month, whatever is on screen: what is due and what logged work earned.
+  const thisMonth = useMemo(() => {
+    const m = today.slice(0, 7);
+    const due = totalsByCurrency(
+      chargesBetween(expenses, `${m}-01`, lastDayOfMonth(m)).map((c) => ({
+        currency: c.expense.currency,
+        amount: c.expense.amount,
+      })),
+    );
+    const earned = new Map<string, number>();
+    for (const { goal, days: entries } of tracked) {
+      if (goal.kind !== "money") continue;
+      for (const entry of entries.values()) {
+        if (!entry.day.startsWith(m) || entry.amount === null) continue;
+        earned.set(goal.currency, (earned.get(goal.currency) ?? 0) + entry.amount * (goal.rate ?? 0));
+      }
+    }
+    return { due, earned };
+  }, [today, expenses, tracked]);
 
   const title =
     view === "month"
@@ -264,7 +333,16 @@ export function Planner({ goals, entries, today, initialView, initialDay }: Prop
         onSave={save}
         onGoalMenu={goalMenu}
         onNew={() => newGoal()}
-      />
+      >
+        <ExpensesPanel
+          expenses={expenses}
+          today={today}
+          dueThisMonth={thisMonth.due}
+          earnedThisMonth={thisMonth.earned}
+          onNew={() => setSheet({ type: "expense" })}
+          onMenu={expenseMenu}
+        />
+      </GoalSidebar>
 
       <section className="board" aria-label="Calendar">
         <header className="board__head">
@@ -278,6 +356,12 @@ export function Planner({ goals, entries, today, initialView, initialDay }: Prop
               {stats.earned.map(([currency, amount]) => (
                 <div key={currency}>
                   <dt>earned</dt>
+                  <dd>{formatMoney({ currency }, amount)}</dd>
+                </div>
+              ))}
+              {stats.due.map(([currency, amount]) => (
+                <div key={`due-${currency}`}>
+                  <dt>expenses due</dt>
                   <dd>{formatMoney({ currency }, amount)}</dd>
                 </div>
               ))}
@@ -333,12 +417,20 @@ export function Planner({ goals, entries, today, initialView, initialDay }: Prop
             month={month}
             today={today}
             tracked={shown}
+            charges={charges}
             selectedDay={dayPopover?.day ?? null}
             onOpenDay={openDay}
             onDayMenu={dayMenu}
           />
         ) : (
-          <WeekGrid days={days} today={today} tracked={shown} onDayMenu={dayMenu} onSave={save} />
+          <WeekGrid
+            days={days}
+            today={today}
+            tracked={shown}
+            charges={charges}
+            onDayMenu={dayMenu}
+            onSave={save}
+          />
         )}
       </section>
 
@@ -376,6 +468,16 @@ export function Planner({ goals, entries, today, initialView, initialDay }: Prop
               })}
             </ul>
           )}
+          {(charges.get(dayPopover.day) ?? []).length > 0 && (
+            <ul className="popover__charges" aria-label="Charges">
+              {(charges.get(dayPopover.day) ?? []).map(({ expense }) => (
+                <li key={expense.id}>
+                  <span>{expense.name}</span>
+                  <span className="num">{formatMoney(expense, expense.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           <footer className="popover__foot">
             <button
               type="button"
@@ -394,27 +496,33 @@ export function Planner({ goals, entries, today, initialView, initialDay }: Prop
 
       {menu && <ContextMenu anchor={menu.anchor} items={menu.items} label={menu.label} onClose={() => setMenu(null)} />}
 
-      <Modal
-        open={sheet !== null}
-        onClose={() => setSheet(null)}
-        label={sheet?.goal ? `Edit ${sheet.goal.name}` : "New goal"}
-        className="sheet"
-      >
+      <Modal open={sheet !== null} onClose={() => setSheet(null)} label={sheetTitle(sheet)} className="sheet">
         {sheet && (
           <>
             <header className="sheet__head">
-              <h2>{sheet.goal ? "edit goal" : "new goal"}</h2>
+              <h2>{sheetTitle(sheet)}</h2>
               <button type="button" className="icon-btn" aria-label="Close" onClick={() => setSheet(null)}>
                 <Icon name="close" />
               </button>
             </header>
-            <GoalForm
-              goal={sheet.goal}
-              defaults={sheet.defaults}
-              today={today}
-              onDone={() => setSheet(null)}
-              onCancel={() => setSheet(null)}
-            />
+            {sheet.type === "goal" ? (
+              <GoalForm
+                goal={sheet.goal}
+                defaults={sheet.defaults}
+                expenses={expenses}
+                today={today}
+                onDone={() => setSheet(null)}
+                onCancel={() => setSheet(null)}
+              />
+            ) : (
+              <ExpenseForm
+                expense={sheet.expense}
+                startDate={sheet.startDate}
+                today={today}
+                onDone={() => setSheet(null)}
+                onCancel={() => setSheet(null)}
+              />
+            )}
           </>
         )}
       </Modal>
@@ -422,24 +530,35 @@ export function Planner({ goals, entries, today, initialView, initialDay }: Prop
       <Modal
         open={confirmDelete !== null}
         onClose={() => setConfirmDelete(null)}
-        label="Delete goal"
+        label="Confirm delete"
         className="confirm"
       >
         {confirmDelete && (
           <>
-            <h2>delete {confirmDelete.name}?</h2>
-            <p className="muted">This deletes the goal and every day logged for it. It cannot be undone.</p>
+            <h2>
+              delete {confirmDelete.type === "goal" ? confirmDelete.goal.name : confirmDelete.expense.name}?
+            </h2>
+            <p className="muted">
+              {confirmDelete.type === "goal"
+                ? "This deletes the goal and every day logged for it. It cannot be undone."
+                : "This removes it and all its charges from the calendar. It cannot be undone; pause it instead to keep it."}
+            </p>
             <div className="form-actions">
               <button
                 type="button"
                 className="btn btn--danger"
                 onClick={() => {
-                  const goal = confirmDelete;
+                  const target = confirmDelete;
                   setConfirmDelete(null);
-                  if (focusGoal === goal.id) setFocusGoal(null);
                   startTransition(async () => {
-                    await deleteGoal(goal.id);
-                    setToast({ message: `Deleted ${goal.name}.` });
+                    if (target.type === "goal") {
+                      if (focusGoal === target.goal.id) setFocusGoal(null);
+                      await deleteGoal(target.goal.id);
+                      setToast({ message: `Deleted ${target.goal.name}.` });
+                    } else {
+                      await deleteExpense(target.expense.id);
+                      setToast({ message: `Deleted ${target.expense.name}.` });
+                    }
                   });
                 }}
               >

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { formatDay } from "@/lib/dates";
 import { dayNote, formatMoney, formatUnits, formatUnitsLong } from "@/lib/format";
 import { dayState, type Goal, type TrackedGoal } from "@/lib/plan";
@@ -17,9 +18,21 @@ interface Props {
   onSave: (goalId: number, day: string, value: EntryValue) => void;
   onGoalMenu: (goal: Goal, anchor: Anchor) => void;
   onNew: () => void;
+  /** Sections below the goals (expenses). */
+  children?: ReactNode;
 }
 
-export function GoalSidebar({ today, tracked, archived, focusGoal, onFocus, onSave, onGoalMenu, onNew }: Props) {
+export function GoalSidebar({
+  today,
+  tracked,
+  archived,
+  focusGoal,
+  onFocus,
+  onSave,
+  onGoalMenu,
+  onNew,
+  children,
+}: Props) {
   return (
     <aside className="sidebar" aria-label="Goals">
       <header className="sidebar__head">
@@ -88,7 +101,9 @@ export function GoalSidebar({ today, tracked, archived, focusGoal, onFocus, onSa
         </details>
       )}
 
-      <p className="sidebar__hint">Right-click a day or a goal for its options. Press ? for shortcuts.</p>
+      {children}
+
+      <p className="sidebar__hint">Right-click a day, a goal or an expense for its options. Press ? for shortcuts.</p>
     </aside>
   );
 }

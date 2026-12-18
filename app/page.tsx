@@ -13,11 +13,12 @@ export default function Home({ searchParams }: PageProps<"/">) {
 
 async function PlannerData({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
   const params = await searchParams;
-  const { today, goals, entries } = await loadPlanner();
+  const { today, goals, entries, expenses } = await loadPlanner();
   return (
     <Planner
       goals={goals}
       entries={entries}
+      expenses={expenses}
       today={today}
       initialView={params.view === "week" ? "week" : "month"}
       initialDay={isISODate(params.d) ? params.d : today}

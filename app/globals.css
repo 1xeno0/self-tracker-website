@@ -2,7 +2,7 @@
  * nav: thin top bar, wordmark and sign out · signature: the planner, goal cards with progress and today's input beside a month calendar of logged and planned chips · states: loading, empty, error, full · ultraviolet: lavender colourway lifted to near-white paper; six goal colours added at the user's request so goals read apart in the calendar
  * axes: light/geometric-sans/cool · posture: committed · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, a sidebar beside a calendar is the category's own shape (Sunsama, Akiflow, Notion Calendar); the goal card with its live day input carries the identity */
-/* Hallmark · answered: 23 the progress fills are goal colours at 8px, not fields · F4 the red delete appears only inside the delete confirmation · F7 Ultraviolet sets pills on every control and tag by design */
+/* Hallmark · answered: 3 the 3px goal-colour edge is how a goal is told apart in lists and the calendar, not decoration · 23 the progress fills are goal colours at 8px, not fields · F4 the red delete appears only inside the delete confirmation · F7 Ultraviolet sets pills on every control and tag by design */
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./base.css" layer(base);
@@ -67,7 +67,7 @@
   background: var(--color-paper-2);
 }
 .main.container {
-  padding-inline: clamp(16px, 2.5vw, 32px);
+  padding-inline: var(--space-lg);
   padding-bottom: var(--space-lg);
 }
 .narrow {
@@ -114,9 +114,12 @@ h3 {
 .btn:active {
   transform: scale(0.98);
 }
-.btn:disabled {
-  opacity: 0.45;
-  cursor: default;
+.btn:disabled,
+.btn:disabled:hover {
+  background: var(--color-paper-3);
+  box-shadow: none;
+  color: var(--color-muted);
+  cursor: not-allowed;
   transform: none;
 }
 .btn--icon-text {
@@ -181,7 +184,7 @@ h3 {
 }
 .toggle {
   display: inline-flex;
-  padding: 3px;
+  padding: var(--space-3xs);
   border-radius: var(--radius-pill);
   background: var(--color-paper-3);
 }
@@ -279,7 +282,7 @@ h3 {
   position: relative;
   display: grid;
   gap: var(--space-xs);
-  padding: var(--space-sm) var(--space-md) var(--space-sm) calc(var(--space-md) + 4px);
+  padding: var(--space-sm) var(--space-md) var(--space-sm) var(--space-lg);
   overflow: hidden;
   border-radius: 14px;
   background: var(--color-paper);
@@ -371,7 +374,7 @@ h3 {
   padding-top: var(--space-2xs);
 }
 .goal__label {
-  padding-top: 9px;
+  padding-top: var(--space-xs);
   color: var(--color-muted);
   font: 500 var(--text-xs) / 1.2 var(--font-display);
 }
@@ -403,6 +406,88 @@ h3 {
   border-left: 3px solid var(--goal);
   color: var(--color-muted);
   font-size: var(--text-sm);
+}
+
+/* expenses */
+
+.expenses {
+  display: grid;
+  gap: var(--space-sm);
+  padding-top: var(--space-md);
+  border-top: var(--rule-hair) solid var(--color-rule-2);
+}
+.expenses__total {
+  display: grid;
+  margin-top: var(--space-3xs);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+.expenses__total strong {
+  color: var(--color-ink);
+  font: 300 var(--text-lg) / 1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.sidebar__empty-line {
+  padding: 0 var(--space-2xs);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+.coverage {
+  display: grid;
+  gap: var(--space-2xs);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: 14px;
+  background: var(--color-paper);
+  box-shadow: var(--shadow-card);
+}
+.coverage__bar::after {
+  background: var(--color-ink-2);
+}
+.expense-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: 14px;
+  background: var(--color-paper);
+  box-shadow: var(--shadow-card);
+}
+.expense-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md);
+}
+.expense-list li + li {
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+.expense-list li[data-paused] {
+  color: var(--color-muted);
+}
+.expense-list__main {
+  display: grid;
+  min-width: 0;
+}
+.expense-list__name {
+  overflow: hidden;
+  font: 500 var(--text-sm) / 1.3 var(--font-display);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.expense-list__meta {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+.expense-list__amount {
+  display: grid;
+  justify-items: end;
+  font: 500 var(--text-sm) / 1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.expense-list__per {
+  color: var(--color-muted);
+  font: 400 var(--text-xs) / 1.2 var(--font-body);
 }
 
 /* status */
@@ -496,7 +581,7 @@ h3 {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   grid-template-rows: auto repeat(var(--weeks), minmax(112px, 1fr));
-  gap: 6px;
+  gap: var(--space-2xs);
   min-height: calc(100dvh - 56px - 190px);
 }
 .month__weekday {
@@ -550,16 +635,16 @@ h3 {
 }
 .day__chips {
   display: grid;
-  gap: 3px;
+  gap: var(--space-3xs);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .chip {
   display: flex;
-  gap: 5px;
+  gap: var(--space-2xs);
   min-width: 0;
-  padding: 2px 6px 2px 8px;
+  padding: var(--space-3xs) var(--space-2xs) var(--space-3xs) var(--space-xs);
   border: 1px solid transparent;
   border-radius: 6px;
   background: color-mix(in oklab, var(--goal) 14%, var(--color-paper));
@@ -600,6 +685,12 @@ h3 {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.chip--charge {
+  border-color: var(--color-rule-2);
+  background: var(--color-paper);
+  box-shadow: none;
+  color: var(--color-ink-2);
+}
 .day__more {
   padding-left: var(--space-xs);
   color: var(--color-muted);
@@ -608,14 +699,14 @@ h3 {
 @media (max-width: 40rem) {
   .month {
     grid-template-rows: auto repeat(var(--weeks), minmax(72px, 1fr));
-    gap: 3px;
+    gap: var(--space-3xs);
     min-height: 0;
   }
   .day {
     padding: var(--space-2xs);
   }
   .chip {
-    padding: 1px 3px;
+    padding: var(--space-3xs);
   }
   .chip__name {
     display: none;
@@ -627,7 +718,7 @@ h3 {
 .week {
   display: grid;
   grid-template-columns: repeat(7, minmax(116px, 1fr));
-  gap: 6px;
+  gap: var(--space-2xs);
   overflow-x: auto;
   padding-bottom: var(--space-2xs);
 }
@@ -673,6 +764,14 @@ h3 {
   font: 500 var(--text-xs) / 1.3 var(--font-display);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.week__charges {
+  display: grid;
+  gap: var(--space-3xs);
+  margin: 0;
+  padding: var(--space-xs) 0 0;
+  border-top: var(--rule-hair) dashed var(--color-rule);
+  list-style: none;
 }
 .week__off {
   color: var(--color-muted);
@@ -785,7 +884,7 @@ h3 {
 .menu {
   display: grid;
   min-width: 220px;
-  padding: 6px;
+  padding: var(--space-2xs);
   border-radius: 12px;
 }
 .menu__item {
@@ -812,7 +911,7 @@ h3 {
 }
 .menu__sep {
   height: 1px;
-  margin: 4px 6px;
+  margin: var(--space-2xs) var(--space-xs);
   background: var(--color-rule);
 }
 .popover {
@@ -848,6 +947,23 @@ h3 {
 }
 .popover__name {
   font: 500 var(--text-sm) / 1.3 var(--font-display);
+}
+.popover__charges {
+  display: grid;
+  gap: var(--space-2xs);
+  margin: 0;
+  padding: var(--space-sm) 0 0;
+  border-top: var(--rule-hair) solid var(--color-rule);
+  list-style: none;
+  font-size: var(--text-sm);
+}
+.popover__charges li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.popover__charges .num {
+  font-variant-numeric: tabular-nums;
 }
 .popover__foot {
   padding-top: var(--space-sm);
@@ -922,7 +1038,7 @@ dialog::backdrop {
   font-size: var(--text-sm);
 }
 kbd {
-  padding: 2px var(--space-xs);
+  padding: var(--space-3xs) var(--space-xs);
   border-radius: 6px;
   background: var(--color-paper-2);
   box-shadow: inset 0 -1px 0 var(--color-rule-2);
@@ -1080,6 +1196,16 @@ kbd {
   color: var(--color-ink);
   font: 500 var(--text-lg) / 1.4 var(--font-display);
   letter-spacing: -0.01em;
+}
+.offer {
+  max-width: none;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: 12px;
+  background: var(--color-paper-2);
+  font-size: var(--text-sm);
+}
+.offer strong {
+  font-weight: 500;
 }
 .form-error {
   color: var(--color-error);

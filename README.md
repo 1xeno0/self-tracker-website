@@ -5,7 +5,13 @@ A personal tracker for two kinds of goals:
 - **Paid hours toward an amount**: pay per hour, the amount you need, a due date and the days you can work. The tracker turns that into hours, then into what each remaining working day needs.
 - **Tasks by a date**: a count ("10 problems") and a due date, spread over the days you can work.
 
-Log each day in the **week** view (the main view) or the **calendar**: type what you did (hours accept `6.5`, `6:30` or `6h 30m`), or press **none** for a day you will not work. Every open day re-plans as you log: miss a day or mark one none and the rest of the days carry it.
+Everything lives on one screen: your goals on the left, a month or week calendar on the right.
+
+- **Goal cards** show progress, what each remaining day needs, and an input for today.
+- **Click a day** in the calendar to log it: type what you did (hours accept `6.5`, `6:30` or `6h 30m`), or press **none** for a day you will not work. Every open day re-plans as you log: miss a day or mark one none and the rest of the days carry it.
+- **Right-click** a day, a goal or an expense (or use its ⋯ button) for its options: mark a day off, start a goal on a date, edit, pause, archive, delete.
+- **Expenses and subscriptions** repeat weekly, monthly or yearly. Their charges appear on the calendar, the sidebar shows the monthly total and how much of this month's expenses your logged work covers, and a paid-hours goal can take the expenses due before its deadline as its amount.
+- **Keyboard:** `t` today, `←`/`→` or `j`/`k` previous/next, `m` month, `w` week, `c` new goal, `e` new expense, `?` all shortcuts.
 
 ## Run locally
 
