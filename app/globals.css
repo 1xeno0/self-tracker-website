@@ -636,7 +636,11 @@ h3 {
   color: var(--color-error);
 }
 .expense-list__when[data-urgency="soon"] strong {
-  color: var(--color-goal-amber);
+  color: var(--color-warning-ink);
+}
+.expense-list__ahead {
+  display: block;
+  color: var(--color-success);
 }
 .expense-list__when[data-urgency="week"] strong {
   color: var(--color-ink);

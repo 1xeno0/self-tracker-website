@@ -16,6 +16,8 @@
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --color-error: oklch(52% 0.19 27);
   --color-success: oklch(50% 0.12 150);
+  /* amber dark enough for small text on paper (about 4.5:1) */
+  --color-warning-ink: oklch(50% 0.12 60);
   --color-paper: oklch(99.4% 0.003 300);
   --color-paper-2: oklch(97.2% 0.01 300);
   --color-paper-3: oklch(94.5% 0.018 300);

@@ -182,6 +182,8 @@ export function ExpensesPanel({
             {g.rows.map(({ expense, status, deadline, days }) => {
               const { focus, focusPaid } = status;
               const overdue = focus !== null && !focusPaid && focus.day <= today;
+              // A charge marked paid before its day: say so, or the countdown seems to skip a month.
+              const paidAhead = focus !== null && focusPaid && focus.day > today;
               return (
               <li
                 key={expense.id}
@@ -216,6 +218,7 @@ export function ExpensesPanel({
                         </>
                       )}
                       {SHARE_META[expense.share]}
+                      {paidAhead && <span className="expense-list__ahead">{short(focus.day)} paid ahead</span>}
                     </span>
                   </span>
                   <span className="expense-list__amount">
