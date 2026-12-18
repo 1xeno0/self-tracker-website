@@ -69,11 +69,12 @@ async function migrate(driver: Driver): Promise<void> {
   }
 }
 
-// Kept on globalThis so dev-server reloads reuse one PGlite instance; the
-// schema is re-applied whenever SCHEMA itself changed under a running server.
+// Kept on globalThis so dev-server reloads reuse one PGlite instance. Schema
+// state lives per driver, so a driver that never saw the current SCHEMA
+// (one created by older code under a running server) still gets migrated.
 const store = globalThis as {
   __trackerDb?: Promise<Driver>;
-  __trackerSchema?: { key: string; ready: Promise<void> };
+  __trackerSchemas?: WeakMap<Driver, { key: string; ready: Promise<void> }>;
 };
 const SCHEMA_KEY = SCHEMA.join(";");
 
@@ -83,13 +84,16 @@ export async function query<T = Row>(text: string, params: unknown[] = []): Prom
     throw error;
   });
   const driver = await store.__trackerDb;
-  if (store.__trackerSchema?.key !== SCHEMA_KEY) {
+  const schemas = (store.__trackerSchemas ??= new WeakMap());
+  let schema = schemas.get(driver);
+  if (schema?.key !== SCHEMA_KEY) {
     const ready = migrate(driver).catch((error) => {
-      store.__trackerSchema = undefined;
+      schemas.delete(driver);
       throw error;
     });
-    store.__trackerSchema = { key: SCHEMA_KEY, ready };
+    schema = { key: SCHEMA_KEY, ready };
+    schemas.set(driver, schema);
   }
-  await store.__trackerSchema.ready;
+  await schema.ready;
   return (await driver.query(text, params)) as T[];
 }
