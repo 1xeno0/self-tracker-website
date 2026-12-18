@@ -19,7 +19,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${outfit.variable} ${onest.variable}`}>
       <body>
         <header className="topbar">
-          <div className="container topbar__inner">
+          <div className="page topbar__inner">
             <Link className="wordmark" href="/">
               tracker
             </Link>
@@ -30,7 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             )}
           </div>
         </header>
-        <main className="container main">{children}</main>
+        <main className="page main">{children}</main>
         <TimeZoneSync />
       </body>
     </html>
