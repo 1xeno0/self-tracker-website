@@ -43,10 +43,10 @@ import {
   type DayOffChange,
   type DayOffRepeat,
 } from "@/lib/days-off";
-import { chargesBetween, totalsByCurrency, type Charge, type Expense } from "@/lib/expenses";
+import { chargesBetween, myAmount, totalsByCurrency, type Charge, type Expense } from "@/lib/expenses";
 import { dayNote, formatMoney, formatUnits } from "@/lib/format";
 import { GOAL_COLORS, dayState, trackGoals, type Entry, type Goal } from "@/lib/plan";
-import { MonthGrid, WeekGrid, dayLabel, dayOffNote, movedNote, uniNote } from "./calendar";
+import { MonthGrid, WeekGrid, dayLabel, dayOffNote, movedNote, shareNote, uniNote } from "./calendar";
 import { holidayOn } from "@/lib/holidays";
 import { uniDayOff } from "@/lib/uni";
 import { ClassesPanel } from "./classes-panel";
@@ -468,7 +468,7 @@ export function Planner({
       }
     }
     const due = totalsByCurrency(
-      [...charges.values()].flat().flatMap((c) => (inView.has(c.day) ? [{ currency: c.expense.currency, amount: c.expense.amount }] : [])),
+      [...charges.values()].flat().flatMap((c) => (inView.has(c.day) ? [{ currency: c.expense.currency, amount: myAmount(c.expense) }] : [])),
     );
     return { hours, earned: [...earned], loggedDays: loggedDays.size, due };
   }, [days, view, month, tracked, charges]);
@@ -479,7 +479,7 @@ export function Planner({
     const due = totalsByCurrency(
       chargesBetween(expenses, `${m}-01`, lastDayOfMonth(m)).map((c) => ({
         currency: c.expense.currency,
-        amount: c.expense.amount,
+        amount: myAmount(c.expense),
       })),
     );
     const earned = new Map<string, number>();
@@ -558,12 +558,6 @@ export function Planner({
           </div>
           <div className="board__tools">
             <div className="pager">
-              <button type="button" className="icon-btn icon-btn--ring" aria-label={`Previous ${view}`} onClick={() => step(-1)}>
-                <Icon name="left" />
-              </button>
-              <button type="button" className="icon-btn icon-btn--ring" aria-label={`Next ${view}`} onClick={() => step(1)}>
-                <Icon name="right" />
-              </button>
               {/* Always laid out (invisible on today's period) so it never shifts the arrows. */}
               <button
                 type="button"
@@ -575,6 +569,12 @@ export function Planner({
                 onClick={() => setAnchorDay(today)}
               >
                 back to today
+              </button>
+              <button type="button" className="icon-btn icon-btn--ring" aria-label={`Previous ${view}`} onClick={() => step(-1)}>
+                <Icon name="left" />
+              </button>
+              <button type="button" className="icon-btn icon-btn--ring" aria-label={`Next ${view}`} onClick={() => step(1)}>
+                <Icon name="right" />
               </button>
             </div>
             <div className="toggle" role="group" aria-label="View">
@@ -754,14 +754,20 @@ export function Planner({
             <ul className="popover__charges" aria-label="Charges">
               {(charges.get(dayPopover.day) ?? []).map((charge) => {
                 const detail =
-                  movedNote(charge) ?? (charge.expense.method === "card" ? "card, books a few business days later" : null);
+                  [shareNote(charge.expense), movedNote(charge)].filter(Boolean).join("; ") ||
+                  (charge.expense.method === "card" ? "card, books a few business days later" : null);
                 return (
                   <li key={`${charge.expense.id}:${charge.due}`}>
                     <span>
                       {charge.expense.name}
                       {detail && <span className="popover__detail">{detail}</span>}
                     </span>
-                    <span className="num">{formatMoney(charge.expense, charge.expense.amount)}</span>
+                    <span className="num">
+                      {formatMoney(
+                        charge.expense,
+                        charge.expense.share === "others" ? charge.expense.amount : myAmount(charge.expense),
+                      )}
+                    </span>
                   </li>
                 );
               })}

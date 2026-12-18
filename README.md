@@ -12,6 +12,7 @@ Everything lives on one screen: your goals on the left, a month or week calendar
 - **Right-click** a day, a goal, a class or an expense (or use its ⋯ button) for its options: take a day off, start a goal on a date, edit, pause, hide, archive, delete.
 - **Days off**: press **day off** in a day's popover, or right-click a day, to take it off once, every week or every month (a monthly day off on the 29th to 31st falls on the last day of shorter months). Ctrl/⌘-click, Shift-click or drag across days in the month (long-press on touch) to select several, then take them all off at once. A day off is no working day for any goal: its work spreads over the other days, though anything you log on it still counts. A repeating day off can be skipped just this time or stopped.
 - **Expenses and subscriptions** repeat weekly, monthly or yearly. Their charges appear on the calendar, the sidebar shows the monthly total and how much of this month's expenses your logged work covers, and a paid-hours goal can take the expenses due before its deadline as its amount.
+- **Who pays**: *I pay all*, *split 50/50* (only your half counts toward totals, coverage and goal amounts), or *someone else pays* (shown greyed and crossed out in the calendar, never counted).
 - **Paid by** decides the day money leaves, following Austrian banking rules:
   - **card**: on the billing date, weekends and holidays included (the bank books it a few business days later);
   - **direct debit**: on the due date, or the next bank business day when banks are closed (SEPA rulebook);

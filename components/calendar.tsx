@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { WEEKDAYS, eachDay, formatDay, weekdayIndex } from "@/lib/dates";
 import { timeRange, type ClassSession } from "@/lib/courses";
 import type { DayOff } from "@/lib/days-off";
-import type { Charge } from "@/lib/expenses";
+import { myAmount, type Charge } from "@/lib/expenses";
 import { dayNote, formatMoney, formatUnits } from "@/lib/format";
 import { closedReason, holidayOn, type Holiday } from "@/lib/holidays";
 import { dayState, type DayState, type GoalKind, type TrackedGoal } from "@/lib/plan";
@@ -78,11 +78,27 @@ function ClassChip({ session }: { session: ClassSession }) {
   );
 }
 
+/** "your half of €1,049" or "paid by someone else", or null when it is all yours. */
+export function shareNote(expense: Charge["expense"]): string | null {
+  if (expense.share === "half") return `your half of ${formatMoney(expense, expense.amount)}`;
+  if (expense.share === "others") return "paid by someone else";
+  return null;
+}
+
 function ChargeChip({ charge }: { charge: Charge }) {
   const moved = movedNote(charge);
+  const share = shareNote(charge.expense);
+  const title = [share, moved].filter(Boolean).join("; ");
+  // Someone else's charge shows its full amount, greyed; a split one shows your half.
+  const shown = charge.expense.share === "others" ? charge.expense.amount : myAmount(charge.expense);
   return (
-    <li className="chip chip--charge" data-moved={moved ? "" : undefined} title={moved ?? undefined}>
-      <span className="chip__value">{formatMoney(charge.expense, charge.expense.amount)}</span>
+    <li
+      className="chip chip--charge"
+      data-moved={moved ? "" : undefined}
+      data-share={charge.expense.share}
+      title={title || undefined}
+    >
+      <span className="chip__value">{formatMoney(charge.expense, shown)}</span>
       <span className="chip__name">{charge.expense.name}</span>
     </li>
   );

@@ -3,7 +3,7 @@ import { query } from "./db";
 import { requireAuth } from "./auth";
 import type { Course, CourseSource } from "./courses";
 import type { DayOff, DayOffRepeat } from "./days-off";
-import type { Cadence, Expense, ExpenseKind, PaymentMethod } from "./expenses";
+import type { Cadence, Expense, ExpenseKind, PaymentMethod, Share } from "./expenses";
 import type { Entry, Goal, GoalColor, GoalKind } from "./plan";
 
 interface GoalRow {
@@ -70,6 +70,7 @@ interface ExpenseRow {
   currency: string;
   cadence: Cadence;
   method: PaymentMethod;
+  share: Share;
   start_date: string;
   end_date: string | null;
   paused: boolean;
@@ -78,7 +79,7 @@ interface ExpenseRow {
 export async function getExpenses(): Promise<Expense[]> {
   await beforeRead();
   const rows = await query<ExpenseRow>(
-    "select id, kind, name, amount, currency, cadence, method, start_date, end_date, paused from expenses order by paused, name, id",
+    "select id, kind, name, amount, currency, cadence, method, share, start_date, end_date, paused from expenses order by paused, name, id",
   );
   return rows.map((r) => ({
     id: r.id,
@@ -88,6 +89,7 @@ export async function getExpenses(): Promise<Expense[]> {
     currency: r.currency,
     cadence: r.cadence,
     method: r.method,
+    share: r.share,
     startDate: r.start_date,
     endDate: r.end_date,
     paused: r.paused,

@@ -17,7 +17,7 @@ import {
   type DayOffRepeat,
 } from "@/lib/days-off";
 import { LV_PATTERN, SEMESTER_PATTERN, ufindFeedUrl } from "@/lib/courses";
-import { CADENCES, PAYMENT_METHODS } from "@/lib/expenses";
+import { CADENCES, PAYMENT_METHODS, SHARES } from "@/lib/expenses";
 import { FeedError, feedTag, loadFeed } from "@/lib/feeds";
 import { GOAL_COLORS } from "@/lib/plan";
 import { semesterLabel } from "@/lib/uni";
@@ -172,6 +172,7 @@ export async function saveExpense(_prev: FormState, form: FormData): Promise<For
   const currency = String(form.get("currency") ?? "").trim() || "$";
   const cadence = CADENCES.find((c) => c === form.get("cadence")) ?? "monthly";
   const method = PAYMENT_METHODS.find((m) => m === form.get("method")) ?? "card";
+  const share = SHARES.find((s) => s === form.get("share")) ?? "mine";
   const startDate = form.get("startDate");
   const endDate = form.get("endDate") || null;
 
@@ -183,17 +184,17 @@ export async function saveExpense(_prev: FormState, form: FormData): Promise<For
     return { error: "The end date has to come after the next charge." };
   }
 
-  const values = [kind, name, amount, currency, cadence, startDate, endDate, method];
+  const values = [kind, name, amount, currency, cadence, startDate, endDate, method, share];
   if (id === null) {
     await query(
-      `insert into expenses (kind, name, amount, currency, cadence, start_date, end_date, method)
-       values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      `insert into expenses (kind, name, amount, currency, cadence, start_date, end_date, method, share)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       values,
     );
   } else {
     await query(
       `update expenses set kind = $1, name = $2, amount = $3, currency = $4, cadence = $5,
-       start_date = $6, end_date = $7, method = $8 where id = $9`,
+       start_date = $6, end_date = $7, method = $8, share = $9 where id = $10`,
       [...values, id],
     );
   }

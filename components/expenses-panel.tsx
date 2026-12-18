@@ -1,11 +1,13 @@
 "use client";
 
 import { formatDay, formatMonth } from "@/lib/dates";
-import { monthlyAmount, nextCharge, totalsByCurrency, type Cadence, type Expense } from "@/lib/expenses";
+import { monthlyAmount, myAmount, nextCharge, totalsByCurrency, type Cadence, type Expense } from "@/lib/expenses";
 import { formatMoney } from "@/lib/format";
 import { METHOD_LABEL } from "./expense-form";
 import { Icon } from "./icons";
 import { eventAnchor, type Anchor } from "./overlays";
+
+const SHARE_META: Record<Expense["share"], string> = { mine: "", half: ", 50/50", others: ", paid by someone else" };
 
 const PER: Record<Cadence, string> = { monthly: "a month", yearly: "a year", weekly: "a week" };
 
@@ -21,8 +23,9 @@ interface Props {
 }
 
 export function ExpensesPanel({ expenses, today, dueThisMonth, earnedThisMonth, onNew, onMenu }: Props) {
-  // A one-time charge (ends on its due date) is in the calendar but not a monthly cost.
-  const active = expenses.filter((e) => !e.paused && e.endDate !== e.startDate);
+  // A one-time charge (ends on its due date) is in the calendar but not a monthly cost;
+  // neither is one someone else pays.
+  const active = expenses.filter((e) => !e.paused && e.endDate !== e.startDate && e.share !== "others");
   const monthly = totalsByCurrency(active.map((e) => ({ currency: e.currency, amount: monthlyAmount(e) })));
   const rows = expenses
     .map((expense) => ({ expense, next: expense.paused ? null : nextCharge(expense, today) }))
@@ -83,7 +86,7 @@ export function ExpensesPanel({ expenses, today, dueThisMonth, earnedThisMonth, 
             {rows.map(({ expense, next }) => (
               <li
                 key={expense.id}
-                data-paused={expense.paused || undefined}
+                data-paused={expense.paused || expense.share === "others" || undefined}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   onMenu(expense, eventAnchor(e));
@@ -98,11 +101,14 @@ export function ExpensesPanel({ expenses, today, dueThisMonth, earnedThisMonth, 
                         ? `next ${formatDay(next, { month: "short", day: "numeric" })}`
                         : "ended"}
                     , {METHOD_LABEL[expense.method]}
+                    {SHARE_META[expense.share]}
                   </span>
                 </div>
                 <span className="expense-list__amount">
-                  {formatMoney(expense, expense.amount)}
-                  <span className="expense-list__per">{PER[expense.cadence]}</span>
+                  {formatMoney(expense, expense.share === "half" ? myAmount(expense) : expense.amount)}
+                  <span className="expense-list__per">
+                    {expense.share === "half" ? `half, ${PER[expense.cadence]}` : PER[expense.cadence]}
+                  </span>
                 </span>
                 <button
                   type="button"

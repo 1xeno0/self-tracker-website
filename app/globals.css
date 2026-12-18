@@ -1214,6 +1214,11 @@ h3 {
 .chip--charge[data-moved] {
   border-style: dashed;
 }
+.chip--charge[data-share="others"] {
+  color: var(--color-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--color-rule-2);
+}
 .popover__foot {
   padding-top: var(--space-sm);
   border-top: var(--rule-hair) solid var(--color-rule);

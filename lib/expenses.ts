@@ -14,9 +14,14 @@ import { nextBankDay } from "./holidays";
 export type ExpenseKind = "expense" | "subscription";
 export type Cadence = "weekly" | "monthly" | "yearly";
 export type PaymentMethod = "card" | "debit" | "order";
+/** Who pays it: all yours, split half and half, or someone else entirely. */
+export type Share = "mine" | "half" | "others";
 
 export const CADENCES: Cadence[] = ["monthly", "yearly", "weekly"];
 export const PAYMENT_METHODS: PaymentMethod[] = ["card", "debit", "order"];
+export const SHARES: Share[] = ["mine", "half", "others"];
+
+const SHARE_FRACTION: Record<Share, number> = { mine: 1, half: 0.5, others: 0 };
 
 /** The longest forward shift: Good Friday to the Tuesday after Easter. */
 const MAX_SHIFT_DAYS = 7;
@@ -29,6 +34,7 @@ export interface Expense {
   currency: string;
   cadence: Cadence;
   method: PaymentMethod;
+  share: Share;
   /** The first charge; later charges repeat from it. */
   startDate: string;
   /** No charges after this day; null runs forever. */
@@ -49,11 +55,17 @@ export function paymentDay(method: PaymentMethod, due: string): string {
   return method === "card" ? due : nextBankDay(due);
 }
 
-/** The expense spread over an average month. */
-export function monthlyAmount(expense: Pick<Expense, "amount" | "cadence">): number {
-  if (expense.cadence === "yearly") return expense.amount / 12;
-  if (expense.cadence === "weekly") return (expense.amount * 52) / 12;
-  return expense.amount;
+/** Your part of one charge: all of it, half, or nothing when someone else pays. */
+export function myAmount(expense: Pick<Expense, "amount" | "share">): number {
+  return expense.amount * SHARE_FRACTION[expense.share];
+}
+
+/** Your part spread over an average month. */
+export function monthlyAmount(expense: Pick<Expense, "amount" | "cadence" | "share">): number {
+  const mine = myAmount(expense);
+  if (expense.cadence === "yearly") return mine / 12;
+  if (expense.cadence === "weekly") return (mine * 52) / 12;
+  return mine;
 }
 
 /** The charge in `month` (YYYY-MM) on the start date's day, moved to the month's last day when shorter. */

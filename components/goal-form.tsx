@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { saveGoal, type FormState } from "@/app/actions";
 import { WEEKDAYS, isISODate } from "@/lib/dates";
 import type { DayOff } from "@/lib/days-off";
-import { chargesBetween, type Expense } from "@/lib/expenses";
+import { chargesBetween, myAmount, type Expense } from "@/lib/expenses";
 import { formatMoney, formatUnitsLong } from "@/lib/format";
 import { GOAL_COLORS, MON_TO_FRI, planGoal, type Goal, type GoalColor, type GoalKind } from "@/lib/plan";
 
@@ -48,7 +48,7 @@ export function GoalForm({ goal, defaults, expenses, daysOff, today, onDone, onC
           expenses.filter((e) => e.currency === (currency || "$")),
           startDate,
           dueDate,
-        ).reduce((sum, c) => sum + c.expense.amount, 0)
+        ).reduce((sum, c) => sum + myAmount(c.expense), 0)
       : 0;
 
   return (

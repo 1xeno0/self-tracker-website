@@ -44,6 +44,7 @@ const SCHEMA = [
     created_at timestamptz not null default now()
   )`,
   "alter table expenses add column if not exists method text not null default 'card'",
+  "alter table expenses add column if not exists share text not null default 'mine'",
   `create table if not exists courses (
     id serial primary key,
     source text not null check (source in ('ufind', 'ics')),

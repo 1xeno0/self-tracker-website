@@ -6,12 +6,14 @@ import { addDays, formatDay, isISODate } from "@/lib/dates";
 import {
   CADENCES,
   PAYMENT_METHODS,
+  SHARES,
   chargesBetween,
   monthlyAmount,
   type Cadence,
   type Expense,
   type ExpenseKind,
   type PaymentMethod,
+  type Share,
 } from "@/lib/expenses";
 import { formatMoney } from "@/lib/format";
 import { closedReason } from "@/lib/holidays";
@@ -31,6 +33,19 @@ export const METHOD_LABEL: Record<PaymentMethod, string> = {
   card: "card",
   debit: "direct debit",
   order: "standing order or transfer",
+};
+
+export const SHARE_LABEL: Record<Share, string> = {
+  mine: "I pay all",
+  half: "split 50/50",
+  others: "someone else pays",
+};
+
+const SHARE_RULE: Record<Share, string> = {
+  mine: "The whole amount counts toward your monthly costs.",
+  half: "You pay half: only your half counts toward your monthly costs and goals.",
+  others:
+    "Shown in the calendar so you know it happens, but it never counts toward your costs or goals.",
 };
 
 const METHOD_RULE: Record<PaymentMethod, string> = {
@@ -55,12 +70,13 @@ export function ExpenseForm({ expense, startDate: initialStart, today, onDone, o
   const [chosenMethod, setChosenMethod] = useState<PaymentMethod | null>(expense?.method ?? null);
   const method = chosenMethod ?? (kind === "subscription" ? "card" : "debit");
   const [startDate, setStartDate] = useState(expense?.startDate ?? initialStart ?? today);
+  const [share, setShare] = useState<Share>(expense?.share ?? "mine");
 
   const value = Number(amount.replace(",", "."));
   let preview = "Enter what it costs to see it per month and per year.";
   if (value > 0 && isISODate(startDate)) {
     const money = { currency: currency || "$" };
-    const monthly = monthlyAmount({ amount: value, cadence });
+    const monthly = monthlyAmount({ amount: value, cadence, share });
     const draft: Expense = {
       id: 0,
       kind,
@@ -69,13 +85,18 @@ export function ExpenseForm({ expense, startDate: initialStart, today, onDone, o
       currency,
       cadence,
       method,
+      share,
       startDate,
       endDate: null,
       paused: false,
     };
     const next = chargesBetween([draft], today, addDays(today, 731))[0];
     const short = (day: string) => formatDay(day, { weekday: "short", month: "short", day: "numeric" });
-    preview = `${formatMoney(money, monthly)} a month, ${formatMoney(money, monthly * 12)} a year.`;
+    if (share === "others") preview = "Someone else pays this, so it adds nothing to your costs.";
+    else {
+      preview = `${formatMoney(money, monthly)} a month, ${formatMoney(money, monthly * 12)} a year`;
+      preview += share === "half" ? ` as your half of ${formatMoney(money, value)}.` : ".";
+    }
     if (next) {
       preview +=
         next.day === next.due
@@ -159,6 +180,19 @@ export function ExpenseForm({ expense, startDate: initialStart, today, onDone, o
           ))}
         </div>
         <p className="field__note">{METHOD_RULE[method]}</p>
+      </fieldset>
+
+      <fieldset className="field">
+        <legend>who pays</legend>
+        <div className="segmented">
+          {SHARES.map((s) => (
+            <label key={s}>
+              <input type="radio" name="share" value={s} checked={share === s} onChange={() => setShare(s)} />
+              <span>{SHARE_LABEL[s]}</span>
+            </label>
+          ))}
+        </div>
+        <p className="field__note">{SHARE_RULE[share]}</p>
       </fieldset>
 
       <div className="field-row">
