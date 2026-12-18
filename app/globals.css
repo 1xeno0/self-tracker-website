@@ -44,6 +44,8 @@
   justify-content: space-between;
   gap: var(--space-md);
   min-height: 56px;
+  /* same edges as the planner below */
+  padding-inline: var(--space-lg);
 }
 .wordmark {
   font: 500 var(--text-lg) / 1 var(--font-display);
