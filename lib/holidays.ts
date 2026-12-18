@@ -31,7 +31,7 @@ export interface Holiday {
 }
 
 /** Easter Sunday (Gregorian calendar), Meeus/Jones/Butcher algorithm. */
-function easterSunday(year: number): string {
+export function easterSunday(year: number): string {
   const a = year % 19;
   const b = Math.floor(year / 100);
   const c = year % 100;

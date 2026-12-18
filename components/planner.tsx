@@ -1,7 +1,28 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
-import { deleteExpense, deleteGoal, markDay, saveEntry, setArchived, setExpensePaused } from "@/app/actions";
+import {
+  clearDay,
+  clearDaysOff,
+  deleteCourse,
+  deleteExpense,
+  deleteGoal,
+  markDaysOff,
+  reloadClasses,
+  saveEntry,
+  setArchived,
+  setCourseHidden,
+  setExpensePaused,
+  stopDayOff,
+} from "@/app/actions";
+import {
+  courseName,
+  sessionsByDay,
+  timeRange,
+  ufindCourseUrl,
+  type ClassSession,
+  type CourseView,
+} from "@/lib/courses";
 import {
   addDays,
   addMonths,
@@ -11,11 +32,25 @@ import {
   lastDayOfMonth,
   startOfWeek,
 } from "@/lib/dates";
+import {
+  applyChange,
+  clearChange,
+  daysOffBetween,
+  markChange,
+  rulesOn,
+  stopChange,
+  type DayOff,
+  type DayOffChange,
+  type DayOffRepeat,
+} from "@/lib/days-off";
 import { chargesBetween, totalsByCurrency, type Charge, type Expense } from "@/lib/expenses";
 import { dayNote, formatMoney, formatUnits } from "@/lib/format";
 import { GOAL_COLORS, dayState, trackGoals, type Entry, type Goal } from "@/lib/plan";
-import { MonthGrid, WeekGrid, dayLabel, movedNote } from "./calendar";
+import { MonthGrid, WeekGrid, dayLabel, dayOffNote, movedNote, uniNote } from "./calendar";
 import { holidayOn } from "@/lib/holidays";
+import { uniDayOff } from "@/lib/uni";
+import { ClassesPanel } from "./classes-panel";
+import { CourseForm } from "./course-form";
 import { EntryCell, type EntryValue } from "./entry-cell";
 import { ExpenseForm } from "./expense-form";
 import { ExpensesPanel } from "./expenses-panel";
@@ -30,6 +65,9 @@ interface Props {
   goals: Goal[];
   entries: Entry[];
   expenses: Expense[];
+  courses: CourseView[];
+  sessions: ClassSession[];
+  daysOff: DayOff[];
   today: string;
   initialView: View;
   initialDay: string;
@@ -37,9 +75,25 @@ interface Props {
 
 type Sheet =
   | { type: "goal"; goal?: Goal; defaults: GoalDefaults }
-  | { type: "expense"; expense?: Expense; startDate?: string };
+  | { type: "expense"; expense?: Expense; startDate?: string }
+  | { type: "course"; course?: CourseView };
 
-type Deletion = { type: "goal"; goal: Goal } | { type: "expense"; expense: Expense };
+type Deletion =
+  | { type: "goal"; goal: Goal }
+  | { type: "expense"; expense: Expense }
+  | { type: "course"; course: CourseView };
+
+function deletionName(d: Deletion): string {
+  if (d.type === "goal") return d.goal.name;
+  if (d.type === "expense") return d.expense.name;
+  return courseName(d.course);
+}
+
+const DELETION_NOTE: Record<Deletion["type"], string> = {
+  goal: "This deletes the goal and every day logged for it. It cannot be undone.",
+  expense: "This removes it and all its charges from the calendar. It cannot be undone; pause it instead to keep it.",
+  course: "This removes the class and its dates from the calendar. Hide it instead to keep it in the list.",
+};
 
 function chargesByDay(charges: Charge[]): Map<string, Charge[]> {
   const byDay = new Map<string, Charge[]>();
@@ -64,8 +118,21 @@ function applyChanges(entries: Entry[], changes: EntryChange[]): Entry[] {
   return next;
 }
 
+/** Optimistic rules: rules added here take negative ids until the server answers. */
+function applyDayOffChange(rules: DayOff[], change: DayOffChange): DayOff[] {
+  let id = Math.min(0, ...rules.map((r) => r.id));
+  return applyChange(rules, change, () => --id);
+}
+
+const REPEAT_LABEL: Record<DayOffRepeat, string> = {
+  once: "day off once",
+  weekly: "day off every week",
+  monthly: "day off every month",
+};
+
 function sheetTitle(sheet: Sheet | null): string {
   if (sheet?.type === "expense") return sheet.expense ? "edit expense" : "new expense";
+  if (sheet?.type === "course") return sheet.course ? "edit class" : "add a class";
   return sheet?.goal ? "edit goal" : "new goal";
 }
 
@@ -75,10 +142,23 @@ const SHORTCUTS: [string, string][] = [
   ["m  /  w", "month or week view"],
   ["c", "create a goal"],
   ["e", "add an expense or subscription"],
+  ["u", "add a class from u:find"],
+  ["Ctrl-click  /  Shift-click  /  drag", "select days in the month, then take them off"],
+  ["Esc", "clear the selection"],
   ["?", "show these shortcuts"],
 ];
 
-export function Planner({ goals, entries, expenses, today, initialView, initialDay }: Props) {
+export function Planner({
+  goals,
+  entries,
+  expenses,
+  courses,
+  sessions,
+  daysOff,
+  today,
+  initialView,
+  initialDay,
+}: Props) {
   const [view, setView] = useState<View>(initialView);
   const [anchorDay, setAnchorDay] = useState(initialDay);
   const [focusGoal, setFocusGoal] = useState<number | null>(null);
@@ -89,11 +169,17 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
   const [toast, setToast] = useState<{ message: string; undo?: () => void } | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [, startTransition] = useTransition();
+  const [reloading, startReload] = useTransition();
   const [optimisticEntries, addChanges] = useOptimistic(entries, applyChanges);
+  const [optimisticDaysOff, addDayOffChange] = useOptimistic(daysOff, applyDayOffChange);
+  const [selection, setSelection] = useState<Set<string>>(() => new Set());
 
   const active = useMemo(() => goals.filter((g) => !g.archived), [goals]);
   const archived = useMemo(() => goals.filter((g) => g.archived), [goals]);
-  const tracked = useMemo(() => trackGoals(active, optimisticEntries, today), [active, optimisticEntries, today]);
+  const tracked = useMemo(
+    () => trackGoals(active, optimisticEntries, today, optimisticDaysOff),
+    [active, optimisticEntries, today, optimisticDaysOff],
+  );
   const shown = focusGoal === null ? tracked : tracked.filter((t) => t.goal.id === focusGoal);
 
   const month = anchorDay.slice(0, 7);
@@ -109,6 +195,15 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
     () => chargesByDay(chargesBetween(expenses, days[0], days[days.length - 1])),
     [expenses, days],
   );
+  const daysOffInView = useMemo(
+    () => daysOffBetween(optimisticDaysOff, days[0], days[days.length - 1]),
+    [optimisticDaysOff, days],
+  );
+  const classes = useMemo(() => sessionsByDay(sessions), [sessions]);
+  const courseColor = useMemo(() => {
+    const used = new Set(courses.map((c) => c.color));
+    return GOAL_COLORS.find((c) => !used.has(c)) ?? GOAL_COLORS[courses.length % GOAL_COLORS.length];
+  }, [courses]);
 
   // Keep the view in the URL so a reload or a shared link opens the same place.
   useEffect(() => {
@@ -141,6 +236,38 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
     [run],
   );
 
+  function changeDaysOff(change: DayOffChange, action: () => Promise<void>, message?: string) {
+    startTransition(async () => {
+      addDayOffChange(change);
+      try {
+        await action();
+        if (message) setToast({ message });
+      } catch {
+        setToast({ message: "Not saved. Check your connection and try again." });
+      }
+    });
+  }
+
+  function markOff(days: string[], repeat: DayOffRepeat, message?: string) {
+    changeDaysOff(markChange(optimisticDaysOff, days, repeat), () => markDaysOff(days, repeat), message);
+  }
+
+  function clearOff(days: string[], message?: string) {
+    changeDaysOff(clearChange(optimisticDaysOff, days), () => clearDaysOff(days), message);
+  }
+
+  function stopOff(rule: DayOff, day: string) {
+    changeDaysOff(stopChange(rule, day), () => stopDayOff(rule.id, day), `Stopped the ${rule.repeat} day off.`);
+  }
+
+  function applyToSelection(repeat: DayOffRepeat | null) {
+    const picked = [...selection].sort();
+    const count = `${picked.length} ${picked.length === 1 ? "day" : "days"}`;
+    if (repeat === null) clearOff(picked, `Gave back ${count}.`);
+    else markOff(picked, repeat, repeat === "once" ? `Took ${count} off.` : `Took ${count} off ${repeat}.`);
+    setSelection(new Set());
+  }
+
   const step = useCallback(
     (direction: 1 | -1) =>
       setAnchorDay((d) => (view === "week" ? addDays(d, 7 * direction) : `${addMonths(d.slice(0, 7), direction)}-01`)),
@@ -157,6 +284,7 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
   );
 
   const anyOverlay = Boolean(dayPopover || menu || sheet || confirmDelete || shortcutsOpen);
+  const selecting = selection.size > 0;
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -173,8 +301,10 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
         w: () => setView("week"),
         c: () => newGoal(),
         e: () => setSheet({ type: "expense" }),
+        u: () => setSheet({ type: "course" }),
         "?": () => setShortcutsOpen(true),
       };
+      if (selecting) actions.Escape = () => setSelection(new Set());
       const act = actions[e.key];
       if (!act) return;
       e.preventDefault();
@@ -182,7 +312,7 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [anyOverlay, newGoal, step, today]);
+  }, [anyOverlay, newGoal, step, today, selecting]);
 
   function openDay(day: string, anchor: Anchor) {
     setMenu(null);
@@ -194,18 +324,36 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
     const hasEntries = optimisticEntries.some((e) => e.day === day && running.some((g) => g.id === e.goalId));
     const short = formatDay(day, { month: "short", day: "numeric" });
     const ids = running.map((g) => g.id);
+    const rules = rulesOn(optimisticDaysOff, day);
+    const repeating = rules.filter((r) => r.repeat !== "once");
+    const logItems: MenuItem[] =
+      running.length === 0 ? [] : [{ label: "log this day", onSelect: () => openDay(day, anchor) }];
+    if (hasEntries) {
+      logItems.push({
+        label: "clear this day",
+        onSelect: () => run(ids.map((goalId) => ({ goalId, day, value: null })), () => clearDay(day, ids)),
+      });
+    }
+    // Not off: the three ways to take it off. Off: give it back, stop a series, or add a series it lacks.
+    const offItems: MenuItem[] =
+      rules.length === 0
+        ? (["once", "weekly", "monthly"] as const).map((repeat) => ({
+            label: REPEAT_LABEL[repeat],
+            onSelect: () => markOff([day], repeat),
+          }))
+        : [
+            { label: "not a day off this time", onSelect: () => clearOff([day]) },
+            ...repeating.map((rule) => ({
+              label: repeating.length === 1 ? "stop repeating" : `stop repeating ${rule.repeat}`,
+              onSelect: () => stopOff(rule, day),
+            })),
+            ...(["weekly", "monthly"] as const)
+              .filter((repeat) => !rules.some((r) => r.repeat === repeat))
+              .map((repeat) => ({ label: REPEAT_LABEL[repeat], onSelect: () => markOff([day], repeat) })),
+          ];
     const items: MenuItem[] = [
-      { label: "log this day", onSelect: () => openDay(day, anchor) },
-      hasEntries
-        ? {
-            label: "clear this day",
-            onSelect: () => run(ids.map((goalId) => ({ goalId, day, value: null })), () => markDay(day, ids, null)),
-          }
-        : {
-            label: "mark as a day off",
-            onSelect: () =>
-              run(ids.map((goalId) => ({ goalId, day, value: "none" })), () => markDay(day, ids, "none")),
-          },
+      ...logItems,
+      ...offItems,
       "separator",
       { label: `new goal starting ${short}`, onSelect: () => newGoal({ startDate: day }) },
       { label: `new goal due ${short}`, onSelect: () => newGoal({ dueDate: day }) },
@@ -215,7 +363,6 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
         ? { label: "open this week", onSelect: () => (setView("week"), setAnchorDay(day)) }
         : { label: "open this month", onSelect: () => (setView("month"), setAnchorDay(day)) },
     ];
-    if (running.length === 0) items.splice(0, 2);
     setDayPopover(null);
     setMenu({ anchor, items, label: dayLabel(day) });
   }
@@ -272,6 +419,38 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
     setMenu({ anchor, items, label: expense.name });
   }
 
+  function courseMenu(course: CourseView, anchor: Anchor) {
+    const items: MenuItem[] = [
+      { label: "edit", onSelect: () => setSheet({ type: "course", course }) },
+      {
+        label: course.hidden ? "show in the calendar" : "hide from the calendar",
+        onSelect: () =>
+          startTransition(async () => {
+            await setCourseHidden(course.id, !course.hidden);
+            setToast({ message: course.hidden ? `Showing ${courseName(course)}.` : `Hid ${courseName(course)}.` });
+          }),
+      },
+    ];
+    if (course.lv && course.semester) {
+      const url = ufindCourseUrl(course.lv, course.semester);
+      items.push({ label: "open in u:find", onSelect: () => window.open(url, "_blank", "noopener") });
+    }
+    items.push("separator", { label: "remove", danger: true, onSelect: () => setConfirmDelete({ type: "course", course }) });
+    setDayPopover(null);
+    setMenu({ anchor, items, label: courseName(course) });
+  }
+
+  function reload() {
+    startReload(async () => {
+      try {
+        await reloadClasses();
+        setToast({ message: "Classes refreshed from u:find." });
+      } catch {
+        setToast({ message: "Could not refresh. Check your connection and try again." });
+      }
+    });
+  }
+
   // Figures for the visible days.
   const stats = useMemo(() => {
     const inView = new Set(days.filter((d) => view === "week" || d.startsWith(month)));
@@ -322,6 +501,10 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
   const popoverGoals = dayPopover
     ? tracked.filter((t) => dayState(t.goal, t.plan, undefined, dayPopover.day, today).kind !== "outside")
     : [];
+  const popoverClasses = dayPopover ? (classes.get(dayPopover.day) ?? []) : [];
+  const popoverOff = dayPopover ? uniDayOff(dayPopover.day) : undefined;
+  const popoverRules = dayPopover ? rulesOn(optimisticDaysOff, dayPopover.day) : [];
+  const popoverRepeating = popoverRules.filter((r) => r.repeat !== "once");
 
   return (
     <div className="planner">
@@ -335,6 +518,15 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
         onGoalMenu={goalMenu}
         onNew={() => newGoal()}
       >
+        <ClassesPanel
+          courses={courses}
+          sessions={sessions}
+          today={today}
+          onNew={() => setSheet({ type: "course" })}
+          onMenu={courseMenu}
+          onReload={reload}
+          reloading={reloading}
+        />
         <ExpensesPanel
           expenses={expenses}
           today={today}
@@ -419,9 +611,13 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
             today={today}
             tracked={shown}
             charges={charges}
-            selectedDay={dayPopover?.day ?? null}
+            classes={classes}
+            daysOff={daysOffInView}
+            openDay={dayPopover?.day ?? null}
             onOpenDay={openDay}
             onDayMenu={dayMenu}
+            selection={selection}
+            onSelectionChange={setSelection}
           />
         ) : (
           <WeekGrid
@@ -429,6 +625,8 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
             today={today}
             tracked={shown}
             charges={charges}
+            classes={classes}
+            daysOff={daysOffInView}
             onDayMenu={dayMenu}
             onSave={save}
           />
@@ -446,11 +644,82 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
                   {holidayOn(dayPopover.day)?.nameDe}: {holidayOn(dayPopover.day)?.name}
                 </span>
               )}
+              {popoverOff && <span className="popover__holiday popover__uni">{uniNote(popoverOff)}</span>}
             </h2>
             <button type="button" className="icon-btn" aria-label="Close" onClick={() => setDayPopover(null)}>
               <Icon name="close" />
             </button>
           </header>
+          <div className="popover__off">
+            {popoverRepeating.length === 0 ? (
+              <>
+                <button
+                  type="button"
+                  className="off-toggle"
+                  aria-pressed={popoverRules.length > 0}
+                  title={popoverRules.length > 0 ? "Work this day after all" : "Take this day off, once"}
+                  onClick={() =>
+                    popoverRules.length > 0 ? clearOff([dayPopover.day]) : markOff([dayPopover.day], "once")
+                  }
+                >
+                  day off
+                </button>
+                {popoverRules.length === 0 && (
+                  <span className="popover__off-more">
+                    or every{" "}
+                    <button type="button" className="link-btn" onClick={() => markOff([dayPopover.day], "weekly")}>
+                      week
+                    </button>{" "}
+                    /{" "}
+                    <button type="button" className="link-btn" onClick={() => markOff([dayPopover.day], "monthly")}>
+                      month
+                    </button>
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="off-toggle" data-on="">
+                  {popoverRepeating.map((r) => dayOffNote(r)).join("; ").toLowerCase()}
+                </span>
+                <span className="popover__off-more">
+                  <button type="button" className="link-btn" onClick={() => clearOff([dayPopover.day])}>
+                    not this time
+                  </button>
+                  {popoverRepeating.map((rule) => (
+                    <button
+                      key={rule.id}
+                      type="button"
+                      className="link-btn"
+                      onClick={() => stopOff(rule, dayPopover.day)}
+                    >
+                      stop repeating{popoverRepeating.length > 1 ? ` ${rule.repeat}` : ""}
+                    </button>
+                  ))}
+                </span>
+              </>
+            )}
+          </div>
+          {popoverClasses.length > 0 && (
+            <ul className="popover__classes" aria-label="Classes">
+              {popoverClasses.map((s) => (
+                <li key={`${s.courseId}:${s.start}:${s.title}`} data-color={s.color}>
+                  <span className="week__time">{timeRange(s)}</span>
+                  <span className="popover__name">
+                    {s.type && <span className="course-list__type">{s.type}</span>}
+                    {s.url ? (
+                      <a href={s.url} target="_blank" rel="noopener noreferrer">
+                        {s.title}
+                      </a>
+                    ) : (
+                      s.title
+                    )}
+                  </span>
+                  {s.room && <span className="popover__detail">{s.room}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
           {popoverGoals.length === 0 ? (
             <p className="muted">No goal runs on this day.</p>
           ) : (
@@ -523,15 +792,24 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
                 goal={sheet.goal}
                 defaults={sheet.defaults}
                 expenses={expenses}
+                daysOff={optimisticDaysOff}
+                today={today}
+                onDone={() => setSheet(null)}
+                onCancel={() => setSheet(null)}
+              />
+            ) : sheet.type === "expense" ? (
+              <ExpenseForm
+                expense={sheet.expense}
+                startDate={sheet.startDate}
                 today={today}
                 onDone={() => setSheet(null)}
                 onCancel={() => setSheet(null)}
               />
             ) : (
-              <ExpenseForm
-                expense={sheet.expense}
-                startDate={sheet.startDate}
+              <CourseForm
+                course={sheet.course}
                 today={today}
+                color={courseColor}
                 onDone={() => setSheet(null)}
                 onCancel={() => setSheet(null)}
               />
@@ -549,13 +827,9 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
         {confirmDelete && (
           <>
             <h2>
-              delete {confirmDelete.type === "goal" ? confirmDelete.goal.name : confirmDelete.expense.name}?
+              {confirmDelete.type === "course" ? "remove" : "delete"} {deletionName(confirmDelete)}?
             </h2>
-            <p className="muted">
-              {confirmDelete.type === "goal"
-                ? "This deletes the goal and every day logged for it. It cannot be undone."
-                : "This removes it and all its charges from the calendar. It cannot be undone; pause it instead to keep it."}
-            </p>
+            <p className="muted">{DELETION_NOTE[confirmDelete.type]}</p>
             <div className="form-actions">
               <button
                 type="button"
@@ -567,15 +841,16 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
                     if (target.type === "goal") {
                       if (focusGoal === target.goal.id) setFocusGoal(null);
                       await deleteGoal(target.goal.id);
-                      setToast({ message: `Deleted ${target.goal.name}.` });
-                    } else {
+                    } else if (target.type === "expense") {
                       await deleteExpense(target.expense.id);
-                      setToast({ message: `Deleted ${target.expense.name}.` });
+                    } else {
+                      await deleteCourse(target.course.id);
                     }
+                    setToast({ message: `${target.type === "course" ? "Removed" : "Deleted"} ${deletionName(target)}.` });
                   });
                 }}
               >
-                delete
+                {confirmDelete.type === "course" ? "remove" : "delete"}
               </button>
               <button type="button" className="btn btn--quiet" autoFocus onClick={() => setConfirmDelete(null)}>
                 keep it
@@ -604,6 +879,29 @@ export function Planner({ goals, entries, expenses, today, initialView, initialD
           </button>
         </div>
       </Modal>
+
+      {selecting && (
+        <div className="selection-bar" role="toolbar" aria-label="Selected days">
+          <span className="selection-bar__count" aria-live="polite">
+            {selection.size} {selection.size === 1 ? "day" : "days"} selected
+          </span>
+          <button type="button" className="selection-bar__btn" onClick={() => applyToSelection("once")}>
+            day off once
+          </button>
+          <button type="button" className="selection-bar__btn" onClick={() => applyToSelection("weekly")}>
+            every week
+          </button>
+          <button type="button" className="selection-bar__btn" onClick={() => applyToSelection("monthly")}>
+            every month
+          </button>
+          <button type="button" className="selection-bar__btn" onClick={() => applyToSelection(null)}>
+            clear days off
+          </button>
+          <button type="button" className="selection-bar__btn" data-quiet="" onClick={() => setSelection(new Set())}>
+            cancel
+          </button>
+        </div>
+      )}
 
       {toast && (
         <div className="toast" role="status">

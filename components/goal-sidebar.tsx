@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { formatDay } from "@/lib/dates";
 import { dayNote, formatMoney, formatUnits, formatUnitsLong } from "@/lib/format";
-import { dayState, type Goal, type TrackedGoal } from "@/lib/plan";
+import { dayState, isWorkDay, type Goal, type TrackedGoal } from "@/lib/plan";
 import { dayLabel } from "./calendar";
 import { EntryCell, type EntryValue } from "./entry-cell";
 import { Icon } from "./icons";
@@ -103,7 +103,10 @@ export function GoalSidebar({
 
       {children}
 
-      <p className="sidebar__hint">Right-click a day, a goal or an expense for its options. Press ? for shortcuts.</p>
+      <p className="sidebar__hint">
+        Right-click a day, a goal, a class or an expense for its options. Ctrl-click, Shift-click or drag across days
+        to take several off at once. Press ? for shortcuts.
+      </p>
     </aside>
   );
 }
@@ -130,13 +133,17 @@ function GoalCard({
   const money = goal.kind === "money" && goal.rate ? goal.rate : null;
   const state = dayState(goal, plan, days.get(today), today, today);
   const due = formatDay(goal.dueDate, { month: "short", day: "numeric" });
+  // Days off still ahead that would have been working days: the pace leaves them out.
+  let offAhead = 0;
+  for (const day of plan.daysOff.keys()) if (day >= today && isWorkDay(goal, day)) offAhead++;
+  const offNote = offAhead > 0 ? `, ${offAhead} ${offAhead === 1 ? "day" : "days"} off` : "";
 
   let pace: string;
   if (plan.status === "done") pace = "Target reached.";
   else if (plan.status === "overdue") pace = `Was due ${due}; ${formatUnitsLong(goal, plan.remainingUnits, true)} still open.`;
   else if (plan.perDay === null) pace = `No working day left before ${due}.`;
   else
-    pace = `${formatUnitsLong(goal, plan.perDay, true)} a day over ${plan.openDays} ${plan.openDays === 1 ? "day" : "days"}, due ${due}.`;
+    pace = `${formatUnitsLong(goal, plan.perDay, true)} a day over ${plan.openDays} ${plan.openDays === 1 ? "day" : "days"}${offNote}, due ${due}.`;
 
   return (
     <li

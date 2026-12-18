@@ -40,6 +40,8 @@ export function dayNote(goal: Goal, state: DayState): string | null {
       return "missed";
     case "rest":
       return "rest day";
+    case "off":
+      return "day off";
     default:
       return null;
   }

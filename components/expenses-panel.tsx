@@ -21,7 +21,8 @@ interface Props {
 }
 
 export function ExpensesPanel({ expenses, today, dueThisMonth, earnedThisMonth, onNew, onMenu }: Props) {
-  const active = expenses.filter((e) => !e.paused);
+  // A one-time charge (ends on its due date) is in the calendar but not a monthly cost.
+  const active = expenses.filter((e) => !e.paused && e.endDate !== e.startDate);
   const monthly = totalsByCurrency(active.map((e) => ({ currency: e.currency, amount: monthlyAmount(e) })));
   const rows = expenses
     .map((expense) => ({ expense, next: expense.paused ? null : nextCharge(expense, today) }))

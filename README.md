@@ -9,9 +9,19 @@ Everything lives on one screen: your goals on the left, a month or week calendar
 
 - **Goal cards** show progress, what each remaining day needs, and an input for today.
 - **Click a day** in the calendar to log it: type what you did (hours accept `6.5`, `6:30` or `6h 30m`), or press **none** for a day you will not work. Every open day re-plans as you log: miss a day or mark one none and the rest of the days carry it.
-- **Right-click** a day, a goal or an expense (or use its ⋯ button) for its options: mark a day off, start a goal on a date, edit, pause, archive, delete.
+- **Right-click** a day, a goal, a class or an expense (or use its ⋯ button) for its options: take a day off, start a goal on a date, edit, pause, hide, archive, delete.
+- **Days off**: press **day off** in a day's popover, or right-click a day, to take it off once, every week or every month (a monthly day off on the 29th to 31st falls on the last day of shorter months). Ctrl/⌘-click, Shift-click or drag across days in the month (long-press on touch) to select several, then take them all off at once. A day off is no working day for any goal: its work spreads over the other days, though anything you log on it still counts. A repeating day off can be skipped just this time or stopped.
 - **Expenses and subscriptions** repeat weekly, monthly or yearly. Their charges appear on the calendar, the sidebar shows the monthly total and how much of this month's expenses your logged work covers, and a paid-hours goal can take the expenses due before its deadline as its amount.
-- **Keyboard:** `t` today, `←`/`→` or `j`/`k` previous/next, `m` month, `w` week, `c` new goal, `e` new expense, `?` all shortcuts.
+- **Paid by** decides the day money leaves, following Austrian banking rules:
+  - **card**: on the billing date, weekends and holidays included (the bank books it a few business days later);
+  - **direct debit**: on the due date, or the next bank business day when banks are closed (SEPA rulebook);
+  - **standing order or transfer**: on the scheduled date, or the next bank business day (ZaDiG 2018 § 72).
+
+  Banks are closed on weekends, the 13 Austrian public holidays, 24 December and Good Friday. A charge that moved shows a dashed outline and says why.
+- **Holidays (Vienna)** appear in each day's corner by their German name; days banks are closed are shaded.
+- **Uni Wien days without lectures**: Christmas, semester, Easter, Whitsun and summer breaks, All Souls' Day, Rector's Day and public holidays, computed from the Senate's calendar rules (published through 2028/29; later years are marked estimated). The sidebar says whether today has lectures and when the next break starts.
+- **Classes** come from u:find. Add a course by its six-digit LV number and group, or paste any `.ics` link that opens without signing in (tested with a u:find search's iCal link; the u:find watchlist and Moodle exports are untested). Dates, times and rooms appear in the calendar and refresh hourly; u:find's terms allow temporary caching only, so sessions are never stored. This tracker is not provided by the University of Vienna.
+- **Keyboard:** `t` today, `←`/`→` or `j`/`k` previous/next, `m` month, `w` week, `c` new goal, `e` new expense, `u` new class, `?` all shortcuts.
 
 ## Run locally
 

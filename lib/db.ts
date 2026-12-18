@@ -44,6 +44,30 @@ const SCHEMA = [
     created_at timestamptz not null default now()
   )`,
   "alter table expenses add column if not exists method text not null default 'card'",
+  `create table if not exists courses (
+    id serial primary key,
+    source text not null check (source in ('ufind', 'ics')),
+    lv text,
+    semester text,
+    grp integer,
+    url text not null,
+    name text not null default '',
+    color text not null default 'teal',
+    hidden boolean not null default false,
+    created_at timestamptz not null default now()
+  )`,
+  `create table if not exists days_off (
+    id serial primary key,
+    day text not null,
+    repeat text not null check (repeat in ('once', 'weekly', 'monthly')),
+    until text,
+    created_at timestamptz not null default now()
+  )`,
+  `create table if not exists day_off_skips (
+    day_off_id integer not null references days_off(id) on delete cascade,
+    day text not null,
+    primary key (day_off_id, day)
+  )`,
 ];
 
 // Two cold starts creating the schema at once can collide on the catalog;

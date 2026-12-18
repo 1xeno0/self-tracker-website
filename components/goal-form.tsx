@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { saveGoal, type FormState } from "@/app/actions";
 import { WEEKDAYS, isISODate } from "@/lib/dates";
+import type { DayOff } from "@/lib/days-off";
 import { chargesBetween, type Expense } from "@/lib/expenses";
 import { formatMoney, formatUnitsLong } from "@/lib/format";
 import { GOAL_COLORS, MON_TO_FRI, planGoal, type Goal, type GoalColor, type GoalKind } from "@/lib/plan";
@@ -18,12 +19,14 @@ interface Props {
   defaults: GoalDefaults;
   /** Offered as the amount to earn: the charges between the goal's start and due date. */
   expenses: Expense[];
+  /** Days off leave the preview's working days, as they leave the plan's. */
+  daysOff: DayOff[];
   today: string;
   onDone: () => void;
   onCancel: () => void;
 }
 
-export function GoalForm({ goal, defaults, expenses, today, onDone, onCancel }: Props) {
+export function GoalForm({ goal, defaults, expenses, daysOff, today, onDone, onCancel }: Props) {
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, form) => {
     const result = await saveGoal(prev, form);
     if (result.ok) onDone();
@@ -38,7 +41,7 @@ export function GoalForm({ goal, defaults, expenses, today, onDone, onCancel }: 
   const [dueDate, setDueDate] = useState(goal?.dueDate ?? defaults.dueDate ?? "");
   const [workDays, setWorkDays] = useState(goal?.workDays ?? MON_TO_FRI);
 
-  const preview = previewText({ kind, rate, target, currency, unit, startDate, dueDate, workDays, today });
+  const preview = previewText({ kind, rate, target, currency, unit, startDate, dueDate, workDays, today, daysOff });
   const expensesDue =
     isISODate(startDate) && isISODate(dueDate) && dueDate >= startDate
       ? chargesBetween(
@@ -238,6 +241,7 @@ interface Draft {
   dueDate: string;
   workDays: number;
   today: string;
+  daysOff: DayOff[];
 }
 
 /** The plan the form would make, before anything is logged. */
@@ -266,7 +270,7 @@ function previewText(d: Draft): string {
     color: "violet",
     archived: false,
   };
-  const plan = planGoal(goal, new Map(), d.today);
+  const plan = planGoal(goal, new Map(), d.today, d.daysOff);
   if (plan.perDay === null) return "No working day is left before the due date.";
   const total = formatUnitsLong(goal, plan.targetUnits, true);
   const days = `${plan.openDays} working ${plan.openDays === 1 ? "day" : "days"}`;

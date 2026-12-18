@@ -1,5 +1,6 @@
 // Pure planning maths, shared by server pages and the goal form preview.
 import { eachDay, weekdayIndex } from "./dates";
+import { daysOffBetween, type DayOff } from "./days-off";
 
 export type GoalKind = "money" | "task";
 
@@ -43,13 +44,15 @@ export interface GoalPlan {
   targetUnits: number;
   doneUnits: number;
   remainingUnits: number;
-  /** Working days from today to the due date not yet logged or marked none. */
+  /** Working days from today to the due date not yet logged, marked none or taken off. */
   openDays: number;
   /** What each open day needs from now on; null when no open day is left. */
   perDay: number | null;
   /** The even pace over every working day of the goal. */
   basePace: number;
   status: GoalStatus;
+  /** Days off between the goal's start and due date, each with the rule that makes it off. */
+  daysOff: Map<string, DayOff>;
 }
 
 export type DayState =
@@ -58,7 +61,8 @@ export type DayState =
   | { kind: "none" }
   | { kind: "missed" }
   | { kind: "planned"; amount: number }
-  | { kind: "rest" };
+  | { kind: "rest" }
+  | { kind: "off"; rule: DayOff };
 
 export function targetUnits(goal: Pick<Goal, "kind" | "target" | "rate">): number {
   if (goal.kind === "money") return goal.rate ? goal.target / goal.rate : 0;
@@ -73,14 +77,23 @@ export function isWorkDay(goal: Goal, day: string): boolean {
   );
 }
 
-/** `entries` holds this goal's entries keyed by day. */
-export function planGoal(goal: Goal, entries: Map<string, Entry>, today: string): GoalPlan {
+/**
+ * `entries` holds this goal's entries keyed by day. Days off are no working
+ * days: the work re-spreads over the others, while work logged on them still counts.
+ */
+export function planGoal(
+  goal: Goal,
+  entries: Map<string, Entry>,
+  today: string,
+  dayOffRules: readonly DayOff[],
+): GoalPlan {
   const total = targetUnits(goal);
   let done = 0;
   for (const entry of entries.values()) done += entry.amount ?? 0;
   const remaining = Math.max(0, total - done);
 
-  const workDays = eachDay(goal.startDate, goal.dueDate).filter((d) => isWorkDay(goal, d));
+  const daysOff = daysOffBetween(dayOffRules, goal.startDate, goal.dueDate);
+  const workDays = eachDay(goal.startDate, goal.dueDate).filter((d) => isWorkDay(goal, d) && !daysOff.has(d));
   const from = today > goal.startDate ? today : goal.startDate;
   const openDays = workDays.filter((d) => d >= from && !entries.has(d)).length;
   const perDay = openDays > 0 ? remaining / openDays : remaining > 0 ? null : 0;
@@ -94,7 +107,7 @@ export function planGoal(goal: Goal, entries: Map<string, Entry>, today: string)
   else if (perDay < basePace * 0.98) status = "ahead";
   else status = "on track";
 
-  return { targetUnits: total, doneUnits: done, remainingUnits: remaining, openDays, perDay, basePace, status };
+  return { targetUnits: total, doneUnits: done, remainingUnits: remaining, openDays, perDay, basePace, status, daysOff };
 }
 
 export function dayState(
@@ -107,6 +120,8 @@ export function dayState(
   if (day < goal.startDate || day > goal.dueDate) return { kind: "outside" };
   if (entry) return entry.skipped ? { kind: "none" } : { kind: "logged", amount: entry.amount ?? 0 };
   if (!isWorkDay(goal, day)) return { kind: "rest" };
+  const off = plan.daysOff.get(day);
+  if (off) return { kind: "off", rule: off };
   if (day < today) return { kind: "missed" };
   return { kind: "planned", amount: plan.perDay ?? plan.remainingUnits };
 }
@@ -123,11 +138,16 @@ export interface TrackedGoal {
   plan: GoalPlan;
 }
 
-export function trackGoals(goals: Goal[], entries: Entry[], today: string): TrackedGoal[] {
+export function trackGoals(
+  goals: Goal[],
+  entries: Entry[],
+  today: string,
+  dayOffRules: readonly DayOff[],
+): TrackedGoal[] {
   const byGoal = entriesByGoal(entries);
   return goals.map((goal) => {
     const days = byGoal.get(goal.id) ?? new Map<string, Entry>();
-    return { goal, days, plan: planGoal(goal, days, today) };
+    return { goal, days, plan: planGoal(goal, days, today, dayOffRules) };
   });
 }
 

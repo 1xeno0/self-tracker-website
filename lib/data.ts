@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { query } from "./db";
 import { requireAuth } from "./auth";
+import type { Course, CourseSource } from "./courses";
+import type { DayOff, DayOffRepeat } from "./days-off";
 import type { Cadence, Expense, ExpenseKind, PaymentMethod } from "./expenses";
 import type { Entry, Goal, GoalColor, GoalKind } from "./plan";
 
@@ -90,6 +92,62 @@ export async function getExpenses(): Promise<Expense[]> {
     endDate: r.end_date,
     paused: r.paused,
   }));
+}
+
+interface CourseRow {
+  id: number;
+  source: CourseSource;
+  lv: string | null;
+  semester: string | null;
+  grp: number | null;
+  url: string;
+  name: string;
+  color: GoalColor;
+  hidden: boolean;
+}
+
+export async function getCourses(): Promise<Course[]> {
+  await beforeRead();
+  const rows = await query<CourseRow>(
+    "select id, source, lv, semester, grp, url, name, color, hidden from courses order by hidden, id",
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    source: r.source,
+    lv: r.lv,
+    semester: r.semester,
+    group: r.grp,
+    url: r.url,
+    name: r.name,
+    color: r.color,
+    hidden: r.hidden,
+  }));
+}
+
+interface DayOffRow {
+  id: number;
+  day: string;
+  repeat: DayOffRepeat;
+  until: string | null;
+  skips: string[];
+}
+
+/** Every day-off rule with its skipped days; once rules first so a day names its plainest reason. */
+export async function getDaysOff(): Promise<DayOff[]> {
+  await beforeRead();
+  return readDaysOff();
+}
+
+/** The rules without the per-request checks, for server actions that already ran them. */
+export async function readDaysOff(): Promise<DayOff[]> {
+  const rows = await query<DayOffRow>(
+    `select d.id, d.day, d.repeat, d.until,
+       coalesce(array_agg(s.day order by s.day) filter (where s.day is not null), '{}') as skips
+     from days_off d left join day_off_skips s on s.day_off_id = d.id
+     group by d.id
+     order by case d.repeat when 'once' then 0 when 'weekly' then 1 else 2 end, d.day, d.id`,
+  );
+  return rows.map((r) => ({ id: r.id, day: r.day, repeat: r.repeat, until: r.until, skips: r.skips }));
 }
 
 /** Every entry of the given goals: plans need the whole history to sum progress. */
